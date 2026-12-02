@@ -32,14 +32,21 @@ const guildOf = (res: Response): Guild => res.locals.discordGuild as Guild;
 export function registerExtraRoutes(app: express.Express, guildRouter: express.Router, client: Client): void {
   // ---- Reglages generes depuis le schema du module ----
   guildRouter.get("/m/:moduleId", (req: Request<{ moduleId: string }>, res) => {
-    const mod = modules.find((m) => m.id === req.params.moduleId && m.settings);
-    if (!mod?.settings) return res.status(404).render("error", { title: "Module introuvable", message: "Ce module n'a pas de réglages." });
+    const mod = modules.find((m) => m.id === req.params.moduleId && m.toggleable);
+    if (!mod) return res.status(404).render("error", { title: "Module introuvable", message: "Ce module n'existe pas." });
     const guild = guildOf(res);
+    // Module sans reglages : page d'information (description + commandes), sans formulaire.
+    const settings = mod.settings ?? { title: mod.name ?? mod.id, description: mod.description ?? "", fields: [] };
     res.render("guild/module", {
-      title: mod.settings.title,
+      title: settings.title,
       active: mod.id,
       moduleId: mod.id,
-      settings: mod.settings,
+      settings,
+      commandList: mod.commands.map((c) => {
+        const json = c.data.toJSON();
+        return { name: json.name, description: json.description, subcommands: (json.options ?? []).filter((o) => o.type === 1).map((o) => o.name) };
+      }),
+      enabled: getGuildConfig(guild.id).modules[mod.id] !== false,
       values: getGuildConfig(guild.id)[mod.id] ?? {},
       opts: guildOptions(guild),
       displayValue,
@@ -60,7 +67,7 @@ export function registerExtraRoutes(app: express.Express, guildRouter: express.R
     const days = Math.min(90, Math.max(7, Number(req.query.jours) || 30));
     const data = summary(guild.id, days);
     const channelName = (id: string) => guild.channels.cache.get(id)?.name ?? id;
-    res.render("guild/analytics", { title: "Statistiques", active: "analytics-page", data, days, channelName, memberCount: guild.memberCount });
+    res.render("guild/analytics", { title: "Statistiques", active: "analytics", data, days, channelName, memberCount: guild.memberCount });
   });
 
   // ---- Appels recus ----

@@ -39,6 +39,7 @@ export function moduleName(id: string): string {
 }
 
 export function moduleHref(guildId: string, id: string): string {
+  if (id === "analytics") return `/dashboard/${guildId}/analytics`;
   return CUSTOM_PAGES.has(id) ? `/dashboard/${guildId}/${id}` : `/dashboard/${guildId}/m/${id}`;
 }
 
@@ -93,7 +94,6 @@ function navGroups(guildId: string): { title: string; items: NavItem[] }[] {
   groups.push({
     title: "Serveur",
     items: [
-      { id: "analytics-page", name: "Statistiques", href: `/dashboard/${guildId}/analytics`, icon: "📉", disabled: enabled.analytics === false, toggle: false },
       { id: "appeals-list", name: "Appels reçus", href: `/dashboard/${guildId}/appeals`, icon: "📬", disabled: enabled.appeals === false, toggle: false },
       { id: "messages", name: "Textes du bot", href: `/dashboard/${guildId}/messages`, icon: "✏️", disabled: false, toggle: false },
       { id: "whitelabel", name: "White-label", href: `/dashboard/${guildId}/whitelabel`, icon: "🪪", disabled: false, toggle: false },

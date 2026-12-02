@@ -1,13 +1,39 @@
 <%- include("../partials/head") %>
 <%- include("../partials/sidebar") %>
-<h1><%= settings.title %></h1>
+<div class="row" style="justify-content: space-between;">
+  <h1><%= settings.title %></h1>
+  <% if (typeof enabled !== "undefined") { %><span class="badge <%= enabled ? 'on' : '' %>"><%= enabled ? "Module actif" : "Module désactivé" %></span><% } %>
+</div>
 <p class="subtitle"><%- settings.description %></p>
-<% if (typeof extraTop !== "undefined" && extraTop) { %><div class="card"><%- extraTop %></div><% } %>
-<form method="post" action="/dashboard/<%= guild.id %>/m/<%= moduleId %>">
-  <input type="hidden" name="_csrf" value="<%= csrf %>" />
+<% if (typeof enabled !== "undefined" && !enabled) { %>
+  <div class="notice error-notice">Ce module est désactivé : active-le depuis la <a href="/dashboard/<%= guild.id %>">vue d'ensemble</a>.</div>
+<% } %>
+
+<% if (settings.fields.length) { %>
+  <form method="post" action="/dashboard/<%= guild.id %>/m/<%= moduleId %>">
+    <input type="hidden" name="_csrf" value="<%= csrf %>" />
+    <div class="card">
+      <%- include("../partials/fields", { fields: settings.fields, values: values, prefix: "", opts, displayValue }) %>
+    </div>
+    <div class="form-actions sticky-actions"><button class="btn" type="submit">Enregistrer</button></div>
+  </form>
+<% } else { %>
+  <div class="card muted">Ce module n'a pas de réglage : il fonctionne directement avec ses commandes.</div>
+<% } %>
+
+<% if (typeof commandList !== "undefined" && commandList.length) { %>
   <div class="card">
-    <%- include("../partials/fields", { fields: settings.fields, values: values, prefix: "", opts, displayValue }) %>
+    <h2>⌨️ Commandes</h2>
+    <table>
+      <tbody>
+        <% commandList.forEach(c => { %>
+          <tr>
+            <td style="width: 34%;"><code>/<%= c.name %></code><% c.subcommands.forEach(s => { %> <span class="badge"><%= s %></span><% }) %></td>
+            <td class="muted"><%= c.description %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
   </div>
-  <div class="form-actions"><button class="btn" type="submit">Enregistrer</button></div>
-</form>
+<% } %>
 <%- include("../partials/sidebar-end") %>
