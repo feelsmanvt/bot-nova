@@ -1,23 +1,50 @@
 <div class="layout">
-  <nav class="sidebar">
-    <a class="brand" href="/"><img src="/public/img/nocturne-64.png" alt="" width="26" height="26" /><span>Nocturne</span></a>
-    <a class="back-link" href="/dashboard">← Mes serveurs</a>
-    <div class="guild-name"><% if (guild.iconUrl) { %><img src="<%= guild.iconUrl %>" alt="" /><% } %><span><%= guild.name %></span></div>
-    <a class="nav-link <%= active === 'overview' ? 'active' : '' %>" href="/dashboard/<%= guild.id %>">Vue d'ensemble</a>
+  <nav class="sidebar" aria-label="Menu du serveur">
+    <a class="brand" href="/"><img src="/public/img/nocturne-64.png" alt="" /><span>Nocturne</span></a>
+    <a class="guild-switch" href="/dashboard?liste=1" title="Changer de serveur">
+      <% if (guild.iconUrl) { %><img src="<%= guild.iconUrl %>" alt="" /><% } else { %><span class="gi"><%= guild.name.slice(0, 1) %></span><% } %>
+      <span class="gtxt"><strong><%= guild.name %></strong><span>Changer de serveur ⇄</span></span>
+    </a>
+    <input class="side-search" type="search" placeholder="Rechercher un module…" oninput="filterNav(this.value)" aria-label="Rechercher un module" />
+    <a class="nav-link <%= active === 'overview' ? 'active' : '' %>" href="/dashboard/<%= guild.id %>"><span class="ic">🏠</span>Vue d'ensemble</a>
     <% (typeof navGroups !== "undefined" ? navGroups : []).forEach(group => { const open = group.items.some(i => i.id === active); %>
       <details class="nav-group" <%= open || group.title === "Modération & sécurité" ? "open" : "" %>>
-        <summary class="nav-title"><%= group.title %></summary>
+        <summary><%= group.title %></summary>
         <% group.items.forEach(i => { %>
-          <a class="nav-link <%= active === i.id ? 'active' : '' %> <%= i.disabled ? 'disabled' : '' %>" href="<%= i.href %>"><%= i.name %></a>
+          <a class="nav-link <%= active === i.id ? 'active' : '' %> <%= i.disabled ? 'disabled' : '' %>" href="<%= i.href %>" data-name="<%= i.name.toLowerCase() %>">
+            <span class="ic"><%= i.icon || "•" %></span><%= i.name %>
+            <% if (i.toggle) { %><span class="dot <%= i.disabled ? '' : 'on' %>" title="<%= i.disabled ? 'Désactivé' : 'Actif' %>"></span><% } %>
+          </a>
         <% }) %>
       </details>
     <% }) %>
     <% if (user) { %>
       <div class="side-user">
         <% if (user.avatar) { %><img src="https://cdn.discordapp.com/avatars/<%= user.id %>/<%= user.avatar %>.png?size=64" alt="" /><% } %>
-        <span><%= user.username %></span> · <a href="/logout">Déconnexion</a>
+        <span class="who"><strong><%= user.username %></strong><a href="/logout">Déconnexion</a></span>
       </div>
     <% } %>
   </nav>
+  <script>
+    // Filtre du menu : ouvre les groupes et masque les modules qui ne correspondent pas.
+    function filterNav(q) {
+      q = q.trim().toLowerCase();
+      document.querySelectorAll(".sidebar .nav-group").forEach(function (g) {
+        var any = false;
+        g.querySelectorAll(".nav-link").forEach(function (a) {
+          var ok = !q || a.dataset.name.indexOf(q) !== -1;
+          a.style.display = ok ? "" : "none";
+          any = any || ok;
+        });
+        g.style.display = any ? "" : "none";
+        if (q) g.open = true;
+      });
+    }
+  </script>
   <main class="main">
+    <div class="topbar">
+      <div class="crumbs"><a href="/dashboard?liste=1">Serveurs</a> / <a href="/dashboard/<%= guild.id %>"><%= guild.name %></a><% if (typeof title !== "undefined" && title !== guild.name) { %> / <strong><%= title %></strong><% } %></div>
+      <span class="status-pill <%= typeof botOnline !== 'undefined' && !botOnline ? 'off' : '' %>"><%= typeof botOnline !== "undefined" && !botOnline ? "Nocturne hors ligne" : "Nocturne en ligne" %></span>
+    </div>
+    <div class="content">
     <% if (saved) { %><div class="notice">Modifications enregistrées.</div><% } %>

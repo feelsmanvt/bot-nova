@@ -1,11 +1,15 @@
 <header class="site-header">
-  <a class="brand" href="/"><img src="/public/img/nocturne-64.png" alt="" width="26" height="26" /><span>Nocturne</span></a>
+  <a class="brand" href="/"><img src="/public/img/nocturne-64.png" alt="" /><span>Nocturne</span></a>
   <nav class="site-nav">
+    <a href="/#fonctions">Fonctions</a>
     <% if (user) { %>
-      <a href="/dashboard">Dashboard</a>
-      <a href="/logout">Déconnexion</a>
+      <a href="/dashboard">Mes serveurs</a>
+      <a href="/logout" title="Déconnexion">
+        <% if (user.avatar) { %><img class="avatar" src="https://cdn.discordapp.com/avatars/<%= user.id %>/<%= user.avatar %>.png?size=64" alt="" /><% } %>
+        <%= user.username %>
+      </a>
     <% } else { %>
-      <a href="/login">Connexion</a>
+      <a class="btn small" href="/login">Connexion</a>
     <% } %>
   </nav>
 </header>

@@ -1,39 +1,50 @@
 <%- include("../partials/head") %>
 <%- include("../partials/sidebar") %>
-<h1>Vue d'ensemble</h1>
-<p class="subtitle"><%= memberCount %> membres · active ou désactive chaque module de Nocturne.</p>
+<h1>Bonsoir, <%= user ? user.username : "" %> 🌙</h1>
+<p class="subtitle">Vue d'ensemble de <strong><%= guild.name %></strong>. Active les modules dont tu as besoin, puis règle-les depuis le menu.</p>
+
+<div class="stat-row">
+  <div class="stat"><span class="stat-value"><%= stats.members %></span><span class="stat-label">membres<%= stats.online ? " · " + stats.online + " en ligne" : "" %></span></div>
+  <div class="stat"><span class="stat-value"><%= stats.enabled %>/<%= stats.total %></span><span class="stat-label">modules actifs</span></div>
+  <div class="stat"><span class="stat-value"><%= stats.commands %></span><span class="stat-label">commandes slash</span></div>
+  <div class="stat"><span class="stat-value">#<%= stats.cases %></span><span class="stat-label">dernier dossier de modération</span></div>
+</div>
 
 <form method="post" action="/dashboard/<%= guild.id %>">
   <input type="hidden" name="_csrf" value="<%= csrf %>" />
-  <div class="card">
-    <h2>Modules</h2>
-    <div class="module-list">
-      <% toggleable.forEach(m => { %>
-        <div class="module-row">
-          <div>
-            <div class="name"><a href="<%= m.href || ('/dashboard/' + guild.id + '/' + m.id) %>"><%= m.name %></a></div>
-            <div class="desc"><%= m.description %></div>
-            <% if (m.commands.length) { %><div class="desc"><% m.commands.forEach(c => { %><code>/<%= c %></code> <% }) %></div><% } %>
+  <% groups.forEach(group => { %>
+    <div class="group-title"><%= group.title %></div>
+    <div class="module-grid">
+      <% group.items.forEach(m => { const on = config.modules[m.id] !== false; %>
+        <div class="module-tile <%= on ? '' : 'off' %>">
+          <div class="head">
+            <span class="ic"><%= m.icon %></span>
+            <a class="name" href="<%= m.href %>"><%= m.name %></a>
+            <label class="switch" title="Activer <%= m.name %>">
+              <input type="checkbox" name="modules" value="<%= m.id %>" <%= on ? "checked" : "" %> />
+              <span class="slider"></span>
+            </label>
           </div>
-          <label class="switch" title="Activer <%= m.name %>">
-            <input type="checkbox" name="modules" value="<%= m.id %>" <%= config.modules[m.id] !== false ? "checked" : "" %> />
-            <span class="slider"></span>
-          </label>
+          <div class="desc"><%= m.description %></div>
+          <div class="foot">
+            <span><%= m.commands.length ? m.commands.length + " commande" + (m.commands.length > 1 ? "s" : "") : "automatique" %></span>
+            <a href="<%= m.href %>">Régler →</a>
+          </div>
         </div>
       <% }) %>
     </div>
-  </div>
+  <% }) %>
 
-  <div class="card">
-    <h2>Langue</h2>
-    <label for="locale">Langue des messages du bot</label>
-    <select id="locale" name="locale">
+  <div class="card" style="margin-top: 22px;">
+    <h2>🌐 Langue du bot</h2>
+    <select id="locale" name="locale" aria-label="Langue">
       <% Object.entries(locales).forEach(([code, name]) => { %>
         <option value="<%= code %>" <%= config.locale === code ? "selected" : "" %>><%= name %></option>
       <% }) %>
     </select>
+    <p class="hint">Tous les textes restent modifiables un par un dans <a href="/dashboard/<%= guild.id %>/messages">Textes du bot</a>.</p>
   </div>
 
-  <div class="form-actions"><button class="btn" type="submit">Enregistrer</button></div>
+  <div class="form-actions sticky-actions"><button class="btn" type="submit">Enregistrer</button></div>
 </form>
 <%- include("../partials/sidebar-end") %>
