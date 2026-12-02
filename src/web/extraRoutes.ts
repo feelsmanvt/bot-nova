@@ -11,6 +11,7 @@ import { levelFromXp } from "../modules/levels/service";
 import { getTranscript } from "../modules/tickets";
 import { deleteWhitelabel, saveWhitelabel, updateWhitelabelProfile, whitelabelInfo } from "../modules/whitelabel";
 import { requireLogin } from "./auth";
+import { moduleIcon } from "./moduleIcons";
 import { displayValue, parseFields, type GuildOptions } from "./schema";
 
 /** Salons, categories, vocaux et roles du serveur pour les formulaires generes. */
@@ -47,6 +48,7 @@ export function registerExtraRoutes(app: express.Express, guildRouter: express.R
         return { name: json.name, description: json.description, subcommands: (json.options ?? []).filter((o) => o.type === 1).map((o) => o.name) };
       }),
       enabled: getGuildConfig(guild.id).modules[mod.id] !== false,
+      icon: moduleIcon(mod.id),
       values: getGuildConfig(guild.id)[mod.id] ?? {},
       opts: guildOptions(guild),
       displayValue,

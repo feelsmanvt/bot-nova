@@ -1,18 +1,20 @@
+<%
+  const groupsList = typeof navGroups !== "undefined" ? navGroups : [];
+  const moduleItems = groupsList.flatMap((g) => g.items.filter((i) => i.toggle));
+  const activeCount = moduleItems.filter((i) => !i.disabled).length;
+%>
 <div class="layout">
   <nav class="sidebar" aria-label="Menu du serveur">
-    <a class="brand" href="/"><img src="/public/img/nocturne-64.png" alt="" /><span>Nocturne</span></a>
-    <a class="nav-main <%= active === 'overview' ? 'active' : '' %>" href="/dashboard/<%= guild.id %>">
-      <span class="ic">▦</span><span><strong>Vue d'ensemble</strong><small>Tableau de bord</small></span>
-    </a>
-    <a class="nav-main" href="/dashboard/<%= guild.id %>#modules">
-      <span class="ic">🧩</span><span><strong>Modules</strong><small>Activer et régler</small></span>
-    </a>
-    <% (typeof navGroups !== "undefined" ? navGroups : []).forEach(group => { const open = group.items.some(i => i.id === active); %>
+    <a class="brand" href="/"><img src="/public/img/nocturne-64.png" alt="" />Nocturne</a>
+    <a class="nav-main <%= active === 'overview' ? 'active' : '' %>" href="/dashboard/<%= guild.id %>"><svg class="i"><use href="#i-home"/></svg>Vue d'ensemble</a>
+    <a class="nav-main" href="/dashboard/<%= guild.id %>#modules"><svg class="i"><use href="#i-grid"/></svg>Modules<span class="count"><%= activeCount %>/<%= moduleItems.length %></span></a>
+    <a class="nav-main <%= active === 'analytics' ? 'active' : '' %>" href="/dashboard/<%= guild.id %>/analytics"><svg class="i"><use href="#i-chart"/></svg>Statistiques</a>
+    <% groupsList.forEach(group => { const open = group.items.some(i => i.id === active); %>
       <details class="nav-group" <%= open ? "open" : "" %>>
-        <summary><%= group.title %></summary>
+        <summary><%= group.title %><svg class="i"><use href="#i-chevron"/></svg></summary>
         <% group.items.forEach(i => { %>
           <a class="nav-link <%= active === i.id ? 'active' : '' %> <%= i.disabled ? 'disabled' : '' %>" href="<%= i.href %>" data-name="<%= i.name.toLowerCase() %>">
-            <span class="ic"><%= i.icon || "•" %></span><%= i.name %>
+            <svg class="i"><use href="#<%= i.icon %>"/></svg><%= i.name %>
             <% if (i.toggle) { %><span class="dot <%= i.disabled ? '' : 'on' %>" title="<%= i.disabled ? 'Désactivé' : 'Activé' %>"></span><% } %>
           </a>
         <% }) %>
@@ -21,17 +23,20 @@
   </nav>
   <main class="main">
     <div class="topbar">
-      <input class="top-search" type="search" placeholder="Rechercher un module…" aria-label="Rechercher un module" oninput="nocturneSearch(this.value)" />
+      <label class="top-search">
+        <svg class="i"><use href="#i-search"/></svg>
+        <input type="search" placeholder="Rechercher un module" aria-label="Rechercher un module" oninput="nocturneSearch(this.value)" />
+      </label>
       <div class="top-right">
         <details class="guild-picker">
           <summary>
             <% if (guild.iconUrl) { %><img src="<%= guild.iconUrl %>" alt="" /><% } else { %><span class="gi"><%= guild.name.slice(0, 1) %></span><% } %>
-            <%= guild.name %>
+            <%= guild.name %><svg class="i"><use href="#i-down"/></svg>
           </summary>
           <div class="menu">
             <% (typeof userGuilds !== "undefined" ? userGuilds : []).forEach(ug => { %>
               <a href="/dashboard/<%= ug.id %>" class="<%= ug.id === guild.id ? 'current' : '' %>">
-                <% if (ug.iconUrl) { %><img src="<%= ug.iconUrl %>" alt="" width="22" height="22" style="border-radius: 6px;" /><% } else { %><span class="gi"><%= ug.name.slice(0, 1) %></span><% } %>
+                <% if (ug.iconUrl) { %><img src="<%= ug.iconUrl %>" alt="" width="24" height="24" style="border-radius: 7px;" /><% } else { %><span class="gi"><%= ug.name.slice(0, 1) %></span><% } %>
                 <%= ug.name %>
               </a>
             <% }) %>
@@ -47,7 +52,7 @@
     </div>
     <div class="toasts" id="toasts" aria-live="polite"></div>
     <script>
-      // Recherche : filtre les cartes de modules si presentes, sinon le menu.
+      // Recherche : filtre les cartes de modules si la page en a, sinon le menu.
       function nocturneSearch(q) {
         q = q.trim().toLowerCase();
         var tiles = document.querySelectorAll(".module-tile[data-name]");
@@ -68,27 +73,39 @@
           if (q) g.open = true;
         });
       }
+      // Icone du pack (pour les elements crees en JavaScript).
+      function nocturneIcon(id) {
+        var ns = "http://www.w3.org/2000/svg";
+        var svg = document.createElementNS(ns, "svg");
+        svg.setAttribute("class", "i");
+        var use = document.createElementNS(ns, "use");
+        use.setAttribute("href", "#" + (/^i-[a-z-]+$/.test(id) ? id : "i-activity"));
+        svg.appendChild(use);
+        return svg;
+      }
       // Notifications d'activite en direct (arrivees, departs, sanctions).
       (function () {
-        var last = Number(sessionStorage.getItem("nocturne-activity-<%= guild.id %>") || 0);
+        var key = "nocturne-activity-<%= guild.id %>";
+        var last = Number(sessionStorage.getItem(key) || 0);
         function poll(first) {
           fetch("/dashboard/<%= guild.id %>/activity?after=" + last, { headers: { Accept: "application/json" } })
             .then(function (r) { return r.ok ? r.json() : []; })
             .then(function (events) {
               events.forEach(function (e) {
                 last = Math.max(last, e.id);
-                if (first) return; // pas de rafale au chargement : seulement les nouveaux evenements
-                var box = document.getElementById("toasts");
+                if (first) return;
                 var t = document.createElement("div");
                 t.className = "toast";
+                var fi = document.createElement("span"); fi.className = "fi"; fi.appendChild(nocturneIcon(e.icon));
+                var txt = document.createElement("span");
                 var s = document.createElement("small"); s.textContent = e.when;
-                var b = document.createElement("strong"); b.textContent = e.icon + " " + e.title;
-                var d = document.createElement("span"); d.textContent = e.detail;
-                t.append(s, b, d);
-                box.prepend(t);
+                var b = document.createElement("b"); b.textContent = e.title;
+                txt.append(s, b, document.createTextNode(" · " + e.detail));
+                t.append(fi, txt);
+                document.getElementById("toasts").prepend(t);
                 setTimeout(function () { t.remove(); }, 8000);
               });
-              sessionStorage.setItem("nocturne-activity-<%= guild.id %>", String(last));
+              sessionStorage.setItem(key, String(last));
             })
             .catch(function () {});
         }
@@ -97,4 +114,4 @@
       })();
     </script>
     <div class="content">
-    <% if (saved) { %><div class="notice">Modifications enregistrées.</div><% } %>
+    <% if (saved) { %><div class="notice"><svg class="i"><use href="#i-check"/></svg>Modifications enregistrées.</div><% } %>

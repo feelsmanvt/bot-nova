@@ -89,11 +89,11 @@ export const coreModule: BotModule = {
     // Flux d'activite du dashboard (notifications en direct).
     defineEvent({
       event: "guildMemberAdd",
-      run: (_c, member) => pushActivity(member.guild.id, { icon: "📥", title: "Arrivée", detail: member.user.username }),
+      run: (_c, member) => pushActivity(member.guild.id, { icon: "i-user-plus", title: "Arrivée", detail: member.user.username }),
     }),
     defineEvent({
       event: "guildMemberRemove",
-      run: (_c, member) => pushActivity(member.guild.id, { icon: "📤", title: "Départ", detail: member.user.username }),
+      run: (_c, member) => pushActivity(member.guild.id, { icon: "i-user-minus", title: "Départ", detail: member.user.username }),
     }),
   ],
 };

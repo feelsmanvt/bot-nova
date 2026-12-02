@@ -1,12 +1,22 @@
 <%- include("../partials/head") %>
 <%- include("../partials/sidebar") %>
-<div class="row" style="justify-content: space-between;">
-  <h1><%= settings.title %></h1>
-  <% if (typeof enabled !== "undefined") { %><span class="badge <%= enabled ? 'on' : '' %>"><%= enabled ? "Module actif" : "Module désactivé" %></span><% } %>
+<div class="head">
+  <div class="row" style="gap: 14px; align-items: flex-start;">
+    <span class="ico"><svg class="i"><use href="#<%= typeof icon !== 'undefined' ? icon : 'i-grid' %>"/></svg></span>
+    <div>
+      <h1><%= settings.title %></h1>
+      <p class="sub"><%- settings.description %></p>
+    </div>
+  </div>
+  <% if (typeof enabled !== "undefined") { %>
+    <label class="switch" title="Activer le module">
+      <input type="checkbox" id="module-switch" <%= enabled ? "checked" : "" %> onchange="toggleThisModule(this)" />
+      <span class="slider"></span>
+    </label>
+  <% } %>
 </div>
-<p class="subtitle"><%- settings.description %></p>
-<% if (typeof enabled !== "undefined" && !enabled) { %>
-  <div class="notice error-notice">Ce module est désactivé : active-le depuis la <a href="/dashboard/<%= guild.id %>">vue d'ensemble</a>.</div>
+<% if (typeof enabled !== "undefined") { %>
+  <div class="notice error-notice" id="module-off" <%= enabled ? "hidden" : "" %>><svg class="i"><use href="#i-alert"/></svg>Module désactivé : les réglages sont gardés, mais Nocturne ne l'utilise pas.</div>
 <% } %>
 
 <% if (settings.fields.length) { %>
@@ -15,25 +25,43 @@
     <div class="card">
       <%- include("../partials/fields", { fields: settings.fields, values: values, prefix: "", opts, displayValue }) %>
     </div>
-    <div class="form-actions sticky-actions"><button class="btn" type="submit">Enregistrer</button></div>
+    <div class="form-actions sticky-actions"><button class="btn" type="submit"><svg class="i"><use href="#i-save"/></svg>Enregistrer</button></div>
   </form>
 <% } else { %>
-  <div class="card muted">Ce module n'a pas de réglage : il fonctionne directement avec ses commandes.</div>
+  <div class="card muted">Ce module n'a pas de réglage : il fonctionne avec ses commandes.</div>
 <% } %>
 
 <% if (typeof commandList !== "undefined" && commandList.length) { %>
   <div class="card">
-    <h2>Commandes</h2>
-    <table>
-      <tbody>
-        <% commandList.forEach(c => { %>
-          <tr>
-            <td style="width: 34%;"><code>/<%= c.name %></code><% c.subcommands.forEach(s => { %> <span class="badge"><%= s %></span><% }) %></td>
-            <td class="muted"><%= c.description %></td>
-          </tr>
-        <% }) %>
-      </tbody>
-    </table>
+    <h2><svg class="i"><use href="#i-terminal"/></svg>Commandes</h2>
+    <% commandList.forEach(c => { %>
+      <div class="cmd"><code>/<%= c.name %><%= c.subcommands.length ? " " + c.subcommands.join(" | ") : "" %></code><span><%= c.description %></span></div>
+    <% }) %>
   </div>
+<% } %>
+
+<% if (typeof enabled !== "undefined") { %>
+<script>
+  function toggleThisModule(input) {
+    var body = new URLSearchParams({ _csrf: "<%= csrf %>", module: "<%= moduleId %>", enabled: input.checked ? "1" : "0" });
+    fetch("/dashboard/<%= guild.id %>/toggle", { method: "POST", body: body, headers: { Accept: "application/json" } })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (res) {
+        document.getElementById("module-off").hidden = res.enabled;
+        var link = document.querySelector('.sidebar .nav-link.active');
+        if (link) {
+          link.classList.toggle("disabled", !res.enabled);
+          var dot = link.querySelector(".dot");
+          if (dot) dot.classList.toggle("on", res.enabled);
+        }
+      })
+      .catch(function () {
+        input.checked = !input.checked;
+        var n = document.getElementById("module-off");
+        n.hidden = false;
+        n.lastChild.textContent = "Échec de l'enregistrement, recharge la page.";
+      });
+  }
+</script>
 <% } %>
 <%- include("../partials/sidebar-end") %>

@@ -10,6 +10,7 @@ import { logger } from "../core/logger";
 import { LOCALE_NAMES } from "../i18n";
 import { MODULE_GROUPS, modules } from "../bot/registry";
 import { registerExtraRoutes } from "./extraRoutes";
+import { MODULE_ICONS } from "./moduleIcons";
 import { activitySince, relativeTime } from "../core/activity";
 import { listCases } from "../modules/moderation/service";
 import { authorizeUrl, canManageGuild, exchangeCode, inviteUrl, randomToken, requireLogin, verifyCsrf } from "./auth";
@@ -44,34 +45,7 @@ export function moduleHref(guildId: string, id: string): string {
   return CUSTOM_PAGES.has(id) ? `/dashboard/${guildId}/${id}` : `/dashboard/${guildId}/m/${id}`;
 }
 
-/** Icone de chaque module dans le menu et sur la vue d'ensemble. */
-export const MODULE_ICONS: Record<string, string> = {
-  moderation: "🔨",
-  logs: "📜",
-  automod: "🤖",
-  antiraid: "🛡️",
-  antinuke: "☢️",
-  verification: "✅",
-  backups: "💾",
-  appeals: "⚖️",
-  roles: "🎭",
-  welcome: "👋",
-  invites: "📨",
-  suggestions: "💡",
-  tickets: "🎫",
-  applications: "📝",
-  levels: "📈",
-  bump: "🚀",
-  giveaways: "🎁",
-  quests: "🗺️",
-  polls: "📊",
-  trivia: "🧠",
-  customcommands: "⌨️",
-  scheduled: "⏰",
-  analytics: "📉",
-  economy: "🌙",
-  games: "🎲",
-};
+
 
 /** Couleur de l'icone de chaque module (cartes de la vue d'ensemble). */
 export const MODULE_COLORS: Record<string, string> = {
@@ -132,14 +106,14 @@ function navGroups(guildId: string): { title: string; items: NavItem[] }[] {
     title: grp.title,
     items: grp.ids
       .filter((id) => modules.some((m) => m.id === id))
-      .map((id) => ({ id, name: moduleName(id), href: moduleHref(guildId, id), icon: MODULE_ICONS[id] ?? "•", disabled: enabled[id] === false, toggle: true })),
+      .map((id) => ({ id, name: moduleName(id), href: moduleHref(guildId, id), icon: MODULE_ICONS[id] ?? "i-grid", disabled: enabled[id] === false, toggle: true })),
   }));
   groups.push({
-    title: "Serveur",
+    title: "Bot",
     items: [
-      { id: "appeals-list", name: "Appels reçus", href: `/dashboard/${guildId}/appeals`, icon: "📬", disabled: enabled.appeals === false, toggle: false },
-      { id: "messages", name: "Textes du bot", href: `/dashboard/${guildId}/messages`, icon: "✏️", disabled: false, toggle: false },
-      { id: "whitelabel", name: "White-label", href: `/dashboard/${guildId}/whitelabel`, icon: "🪪", disabled: false, toggle: false },
+      { id: "appeals-list", name: "Appels reçus", href: `/dashboard/${guildId}/appeals`, icon: "i-inbox", disabled: enabled.appeals === false, toggle: false },
+      { id: "messages", name: "Textes du bot", href: `/dashboard/${guildId}/messages`, icon: "i-pen", disabled: false, toggle: false },
+      { id: "whitelabel", name: "White-label", href: `/dashboard/${guildId}/whitelabel`, icon: "i-id", disabled: false, toggle: false },
     ],
   });
   return groups;
@@ -294,7 +268,7 @@ export function createApp(client: Client): express.Express {
       .map((m) => ({
         id: m.id,
         name: moduleName(m.id),
-        icon: MODULE_ICONS[m.id] ?? "•",
+        icon: MODULE_ICONS[m.id] ?? "i-grid",
         color: MODULE_COLORS[m.id] ?? "#2dd4bf",
         description: m.description ?? MODULE_INFO[m.id]?.description ?? "",
         href: moduleHref(guild.id, m.id),
