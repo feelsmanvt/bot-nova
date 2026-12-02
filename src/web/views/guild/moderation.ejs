@@ -1,0 +1,74 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<%
+  const mod = config.moderation;
+  const steps = [...mod.escalation];
+  while (steps.length < mod.escalation.length + 2) steps.push({ threshold: "", action: "", durationMs: null });
+  const TYPE_LABELS = { warn: "Avertissement", mute: "Mute", unmute: "Fin du mute", kick: "Expulsion", ban: "Ban", tempban: "Ban temporaire", unban: "Débannissement", purge: "Purge" };
+  const TYPE_BADGE = { warn: "warn", mute: "warn", kick: "danger", ban: "danger", tempban: "danger", unmute: "on", unban: "on", purge: "" };
+%>
+<h1>Modération</h1>
+<p class="subtitle">Barème des strikes, escalade automatique et historique des sanctions.</p>
+
+<form method="post" action="/dashboard/<%= guild.id %>/moderation">
+  <input type="hidden" name="_csrf" value="<%= csrf %>" />
+  <div class="card">
+    <h2>Strikes</h2>
+    <div class="form-grid">
+      <div>
+        <label for="warnPoints">Points par avertissement</label>
+        <input id="warnPoints" type="number" name="warnPoints" min="0" max="20" value="<%= mod.warnPoints %>" />
+      </div>
+      <div>
+        <label for="strikeExpiryDays">Expiration des strikes (jours)</label>
+        <input id="strikeExpiryDays" type="number" name="strikeExpiryDays" min="0" max="3650" value="<%= mod.strikeExpiryDays %>" />
+        <p class="hint">0 = les strikes n'expirent jamais.</p>
+      </div>
+    </div>
+    <label class="inline"><input type="checkbox" name="dmOnAction" <%= mod.dmOnAction ? "checked" : "" %> /> Prévenir le membre en message privé à chaque sanction</label>
+  </div>
+
+  <div class="card">
+    <h2>Escalade automatique</h2>
+    <p class="hint" style="margin-bottom: 14px;">Quand le total de points actifs d'un membre atteint un palier, la sanction est appliquée automatiquement. Laisse une ligne vide pour la supprimer.</p>
+    <div class="escalation-row muted small"><span>Palier (points)</span><span>Sanction</span><span>Durée (mute)</span><span></span></div>
+    <% steps.forEach((s, i) => { %>
+      <div class="escalation-row">
+        <input type="number" min="1" max="100" name="escalation[<%= i %>][threshold]" value="<%= s.threshold %>" aria-label="Palier" />
+        <select name="escalation[<%= i %>][action]" aria-label="Sanction">
+          <option value="">—</option>
+          <option value="mute" <%= s.action === "mute" ? "selected" : "" %>>Mute</option>
+          <option value="kick" <%= s.action === "kick" ? "selected" : "" %>>Expulsion</option>
+          <option value="ban" <%= s.action === "ban" ? "selected" : "" %>>Bannissement</option>
+        </select>
+        <input type="text" name="escalation[<%= i %>][duration]" placeholder="1h" value="<%= s.durationMs ? formatDuration(s.durationMs).replace(/\s/g, '') : '' %>" aria-label="Durée" />
+        <span></span>
+      </div>
+    <% }) %>
+  </div>
+  <div class="form-actions"><button class="btn" type="submit">Enregistrer</button></div>
+</form>
+
+<div class="card" style="margin-top: 26px;">
+  <h2>Dernières sanctions</h2>
+  <% if (cases.length === 0) { %>
+    <p class="muted">Aucune sanction pour l'instant.</p>
+  <% } else { %>
+    <table>
+      <thead><tr><th>#</th><th>Type</th><th>Membre</th><th>Modérateur</th><th>Raison</th><th>Date</th></tr></thead>
+      <tbody>
+        <% cases.forEach(c => { %>
+          <tr class="<%= c.active ? '' : 'inactive' %>">
+            <td class="num"><%= c.caseNumber %></td>
+            <td><span class="badge <%= TYPE_BADGE[c.type] %>"><%= TYPE_LABELS[c.type] || c.type %></span></td>
+            <td><code><%= c.userId %></code></td>
+            <td><code><%= c.moderatorId %></code></td>
+            <td><%= c.reason || "—" %><% if (c.durationMs) { %> <span class="muted small">(<%= formatDuration(c.durationMs) %>)</span><% } %></td>
+            <td class="num"><%= new Date(c.createdAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  <% } %>
+</div>
+<%- include("../partials/sidebar-end") %>

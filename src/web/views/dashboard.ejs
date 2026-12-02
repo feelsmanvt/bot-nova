@@ -1,0 +1,21 @@
+<%- include("partials/head") %>
+<%- include("partials/header") %>
+<div class="page" style="padding-top: 36px;">
+  <h1>Mes serveurs</h1>
+  <p class="subtitle">Serveurs où tu as la permission « Gérer le serveur ».</p>
+  <% if (guilds.length === 0) { %>
+    <div class="card muted">Aucun serveur à gérer.</div>
+  <% } %>
+  <div class="guild-grid">
+    <% guilds.forEach(g => { %>
+      <a class="guild-card" href="<%= g.botPresent ? '/dashboard/' + g.id : g.inviteUrl %>" <%- g.botPresent ? '' : 'target="_blank" rel="noopener"' %>>
+        <span class="icon"><% if (g.iconUrl) { %><img src="<%= g.iconUrl %>" alt="" /><% } else { %><%= g.name.slice(0, 1) %><% } %></span>
+        <span class="meta">
+          <span class="gname"><%= g.name %></span><br />
+          <% if (g.botPresent) { %><span class="badge on">Configurer</span><% } else { %><span class="badge">Inviter Nocturne</span><% } %>
+        </span>
+      </a>
+    <% }) %>
+  </div>
+</div>
+<%- include("partials/footer") %>

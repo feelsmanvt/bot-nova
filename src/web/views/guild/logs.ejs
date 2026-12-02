@@ -1,0 +1,43 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<%
+  const LABELS = {
+    messages: ["Messages", "Éditions et suppressions (ancien et nouveau contenu, pièces jointes)."],
+    members: ["Membres", "Arrivées, départs, rôles, pseudos et avatars."],
+    voice: ["Vocal", "Connexions, déconnexions et déplacements."],
+    moderation: ["Modération", "Toutes les sanctions avec leur numéro de dossier."],
+    server: ["Serveur", "Création et suppression de salons et de rôles."],
+  };
+%>
+<h1>Logs</h1>
+<p class="subtitle">Choisis un salon par catégorie. Une catégorie sans salon n'est pas journalisée.</p>
+
+<form method="post" action="/dashboard/<%= guild.id %>/logs">
+  <input type="hidden" name="_csrf" value="<%= csrf %>" />
+  <div class="card">
+    <h2>Salons de logs</h2>
+    <% categories.forEach(cat => { %>
+      <label for="log-<%= cat %>"><%= LABELS[cat][0] %></label>
+      <select id="log-<%= cat %>" name="channels[<%= cat %>]">
+        <option value="">— Désactivé —</option>
+        <% channels.forEach(ch => { %>
+          <option value="<%= ch.id %>" <%= config.logs.channels[cat] === ch.id ? "selected" : "" %>>#<%= ch.name %></option>
+        <% }) %>
+      </select>
+      <p class="hint"><%= LABELS[cat][1] %></p>
+    <% }) %>
+  </div>
+
+  <div class="card">
+    <h2>Salons ignorés</h2>
+    <label for="ignored">Les messages de ces salons ne sont pas journalisés</label>
+    <select id="ignored" name="ignoredChannels" multiple>
+      <% channels.forEach(ch => { %>
+        <option value="<%= ch.id %>" <%= config.logs.ignoredChannels.includes(ch.id) ? "selected" : "" %>>#<%= ch.name %></option>
+      <% }) %>
+    </select>
+    <p class="hint">Ctrl + clic pour en sélectionner plusieurs.</p>
+  </div>
+  <div class="form-actions"><button class="btn" type="submit">Enregistrer</button></div>
+</form>
+<%- include("../partials/sidebar-end") %>
