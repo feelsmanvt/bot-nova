@@ -193,4 +193,3 @@ graph TD
 - [ ] **Étape 3** : XP, Niveaux, Bienvenue (Canvas), Invite tracking, Commandes perso.
 - [ ] **Étape 4** : Économie, Collection/Gacha local, Mini-jeux, Audio (Lavalink auto-hébergé).
 - [ ] **Étape 5** : Déploiement du Dashboard Web complet sur `nocturne.velox-panel.org` et intégration du système White-Label.
-
