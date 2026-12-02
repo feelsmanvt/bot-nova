@@ -102,6 +102,8 @@ export const MODULE_COLORS: Record<string, string> = {
   games: "#a3e635",
 };
 
+const ASSET_VERSION = Date.now().toString(36);
+
 /** Duree lisible : "15 j 3 h", "2 h 14 min", "45 s". */
 export function uptimeText(seconds: number): string {
   const d = Math.floor(seconds / 86400);
@@ -206,6 +208,8 @@ export function createApp(client: Client): express.Express {
     res.locals.csrf = req.session?.csrf ?? "";
     res.locals.botName = client.user?.username ?? "Nocturne";
     res.locals.botOnline = client.isReady();
+    // Change a chaque demarrage : le navigateur recharge le CSS apres une mise a jour.
+    res.locals.assetVersion = ASSET_VERSION;
     res.locals.path = req.path;
     next();
   });
