@@ -43,7 +43,7 @@
   </div>
   <form method="post" action="/dashboard/<%= guild.id %>/locale" class="card">
     <input type="hidden" name="_csrf" value="<%= csrf %>" />
-    <h2>🌐 Langue du bot</h2>
+    <h2>Langue du bot</h2>
     <div class="row">
       <select name="locale" aria-label="Langue" style="max-width: 240px;">
         <% Object.entries(locales).forEach(([code, name]) => { %><option value="<%= code %>" <%= config.locale === code ? "selected" : "" %>><%= name %></option><% }) %>
