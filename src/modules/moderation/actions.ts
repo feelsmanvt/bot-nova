@@ -1,6 +1,7 @@
 import type { Guild, GuildMember, User } from "discord.js";
 import { formatDuration, MAX_TIMEOUT_MS } from "../../core/duration";
 import { config } from "../../config";
+import { pushActivity } from "../../core/activity";
 import { getGuildConfig, isModuleEnabled } from "../../core/guildConfig";
 import { logger } from "../../core/logger";
 import { cancelTasks, scheduleTask } from "../../core/scheduler";
@@ -78,6 +79,7 @@ async function notifyUser(user: User, guild: Guild, c: ModCase, ctx: Ctx): Promi
 async function record(guild: Guild, user: User, ctx: Ctx, input: Parameters<typeof createCase>[0], notify = true): Promise<ModCase> {
   const c = createCase(input);
   const dmSent = notify ? await notifyUser(user, guild, c, ctx) : null;
+  pushActivity(guild.id, { icon: CASE_EMOJIS[c.type], title: `${ctx.t(`mod.type.${c.type}`)} #${c.caseNumber}`, detail: user.username });
   await sendLogCard(guild, "moderation", caseCard(c, user, ctx, dmSent));
   return c;
 }

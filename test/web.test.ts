@@ -4,6 +4,7 @@ import type { AddressInfo, Server } from "node:net";
 import path from "node:path";
 import ejs from "ejs";
 import { formatDuration } from "../src/core/duration";
+import { activitySince, pushActivity, relativeTime } from "../src/core/activity";
 import { Client, PermissionFlagsBits } from "discord.js";
 import { DEFAULT_GUILD_CONFIG } from "../src/core/guildConfig";
 import { INVITE_PERMISSIONS } from "../src/web/auth";
@@ -122,10 +123,17 @@ test("les pages du dashboard se rendent sans erreur", async () => {
     toggleable: [{ id: "moderation", name: "Modération", description: "d", commands: ["ban"] }],
     groups: [{ title: "Modération & sécurité", items: [{ id: "moderation", name: "Modération", icon: "🔨", description: "d", href: "/dashboard/42/moderation", commands: ["ban"] }] }],
     stats: { members: 12, online: 3, enabled: 1, total: 1, commands: 50, cases: 4 },
+    botStatus: { online: true, servers: 1, users: 30, latency: 105, uptime: "2 h 14 min", tag: "Nocturne#2801" },
+    activity: [{ id: 1, at: 0, icon: "📥", title: "Arrivée", detail: "<b>bob</b>", when: "il y a 2 min" }],
+    userGuilds: [{ id: "42", name: "S", iconUrl: null }],
     navGroups: [{ title: "Serveur", items: [{ id: "messages", name: "Textes", href: "/x", icon: "✏️", disabled: false, toggle: false }] }],
   });
-  assert.match(overview, /name="modules" value="moderation" checked/);
+  assert.match(overview, /toggleModule\('moderation', this\)/, "interrupteur instantane");
   assert.match(overview, /12<\/span><span class="stat-label">membres · 3 en ligne/);
+  assert.match(overview, /Latence <strong>105 ms/);
+  assert.match(overview, /&lt;b&gt;bob&lt;\/b&gt;/, "activite echappee");
+  assert.match(overview, /action="\/dashboard\/42\/locale"/);
+  assert.match(overview, /--tile: /, "couleur d'icone par module");
   assert.match(overview, /Serveur &lt;test&gt;/, "le nom du serveur doit etre echappe");
   assert.match(overview, /name="_csrf" value="tok"/);
   const moderation = await ejs.renderFile(path.join(views, "guild", "moderation.ejs"), {
@@ -145,6 +153,28 @@ test("les pages du dashboard se rendent sans erreur", async () => {
   assert.doesNotMatch(dashboard, /Inviter Nocturne/, "seuls les serveurs ou le bot est present sont listes");
   const empty = await ejs.renderFile(path.join(views, "dashboard.ejs"), { ...common, title: "x", guilds: [] });
   assert.match(empty, /Aucun serveur/);
+});
+
+test("flux d'activite : ordre, limite, filtre par id et temps relatif", () => {
+  for (let i = 0; i < 55; i++) pushActivity("act-guild", { icon: "📥", title: "Arrivée", detail: `m${i}` }, 1000 + i);
+  const all = activitySince("act-guild");
+  assert.equal(all.length, 20, "20 evenements max par lecture");
+  assert.equal(all.at(-1)!.detail, "m54", "du plus ancien au plus recent");
+  const after = activitySince("act-guild", all.at(-2)!.id);
+  assert.deepEqual(after.map((e) => e.detail), ["m54"]);
+  assert.equal(activitySince("act-guild", 0, 100).length, 50, "50 evenements gardes au plus");
+  assert.deepEqual(activitySince("autre-guild"), []);
+  assert.equal(relativeTime(0, 10_000), "à l'instant");
+  assert.equal(relativeTime(0, 3 * 60_000), "il y a 3 min");
+  assert.equal(relativeTime(0, 2 * 3_600_000), "il y a 2 h");
+  assert.equal(relativeTime(0, 3 * 86_400_000), "il y a 3 j");
+});
+
+test("routes du dashboard protegees : interrupteur, activite et langue exigent une connexion", async () => {
+  for (const [method, url] of [["POST", "/dashboard/123/toggle"], ["GET", "/dashboard/123/activity"], ["POST", "/dashboard/123/locale"]] as const) {
+    const res = await fetch(base + url, { method, redirect: "manual" });
+    assert.ok(res.status === 302 || res.status === 403, `${method} ${url} -> ${res.status}`);
+  }
 });
 
 test("formulaire des logs : seuls les salons du serveur sont acceptes", () => {

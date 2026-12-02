@@ -1,50 +1,100 @@
 <div class="layout">
   <nav class="sidebar" aria-label="Menu du serveur">
     <a class="brand" href="/"><img src="/public/img/nocturne-64.png" alt="" /><span>Nocturne</span></a>
-    <a class="guild-switch" href="/dashboard?liste=1" title="Changer de serveur">
-      <% if (guild.iconUrl) { %><img src="<%= guild.iconUrl %>" alt="" /><% } else { %><span class="gi"><%= guild.name.slice(0, 1) %></span><% } %>
-      <span class="gtxt"><strong><%= guild.name %></strong><span>Changer de serveur ⇄</span></span>
+    <a class="nav-main <%= active === 'overview' ? 'active' : '' %>" href="/dashboard/<%= guild.id %>">
+      <span class="ic">▦</span><span><strong>Vue d'ensemble</strong><small>Tableau de bord</small></span>
     </a>
-    <input class="side-search" type="search" placeholder="Rechercher un module…" oninput="filterNav(this.value)" aria-label="Rechercher un module" />
-    <a class="nav-link <%= active === 'overview' ? 'active' : '' %>" href="/dashboard/<%= guild.id %>"><span class="ic">🏠</span>Vue d'ensemble</a>
+    <a class="nav-main" href="/dashboard/<%= guild.id %>#modules">
+      <span class="ic">🧩</span><span><strong>Modules</strong><small>Activer et régler</small></span>
+    </a>
     <% (typeof navGroups !== "undefined" ? navGroups : []).forEach(group => { const open = group.items.some(i => i.id === active); %>
-      <details class="nav-group" <%= open || group.title === "Modération & sécurité" ? "open" : "" %>>
+      <details class="nav-group" <%= open ? "open" : "" %>>
         <summary><%= group.title %></summary>
         <% group.items.forEach(i => { %>
           <a class="nav-link <%= active === i.id ? 'active' : '' %> <%= i.disabled ? 'disabled' : '' %>" href="<%= i.href %>" data-name="<%= i.name.toLowerCase() %>">
             <span class="ic"><%= i.icon || "•" %></span><%= i.name %>
-            <% if (i.toggle) { %><span class="dot <%= i.disabled ? '' : 'on' %>" title="<%= i.disabled ? 'Désactivé' : 'Actif' %>"></span><% } %>
+            <% if (i.toggle) { %><span class="dot <%= i.disabled ? '' : 'on' %>" title="<%= i.disabled ? 'Désactivé' : 'Activé' %>"></span><% } %>
           </a>
         <% }) %>
       </details>
     <% }) %>
-    <% if (user) { %>
-      <div class="side-user">
-        <% if (user.avatar) { %><img src="https://cdn.discordapp.com/avatars/<%= user.id %>/<%= user.avatar %>.png?size=64" alt="" /><% } %>
-        <span class="who"><strong><%= user.username %></strong><a href="/logout">Déconnexion</a></span>
-      </div>
-    <% } %>
   </nav>
-  <script>
-    // Filtre du menu : ouvre les groupes et masque les modules qui ne correspondent pas.
-    function filterNav(q) {
-      q = q.trim().toLowerCase();
-      document.querySelectorAll(".sidebar .nav-group").forEach(function (g) {
-        var any = false;
-        g.querySelectorAll(".nav-link").forEach(function (a) {
-          var ok = !q || a.dataset.name.indexOf(q) !== -1;
-          a.style.display = ok ? "" : "none";
-          any = any || ok;
-        });
-        g.style.display = any ? "" : "none";
-        if (q) g.open = true;
-      });
-    }
-  </script>
   <main class="main">
     <div class="topbar">
-      <div class="crumbs"><a href="/dashboard?liste=1">Serveurs</a> / <a href="/dashboard/<%= guild.id %>"><%= guild.name %></a><% if (typeof title !== "undefined" && title !== guild.name) { %> / <strong><%= title %></strong><% } %></div>
-      <span class="status-pill <%= typeof botOnline !== 'undefined' && !botOnline ? 'off' : '' %>"><%= typeof botOnline !== "undefined" && !botOnline ? "Nocturne hors ligne" : "Nocturne en ligne" %></span>
+      <input class="top-search" type="search" placeholder="Rechercher un module…" aria-label="Rechercher un module" oninput="nocturneSearch(this.value)" />
+      <div class="top-right">
+        <details class="guild-picker">
+          <summary>
+            <% if (guild.iconUrl) { %><img src="<%= guild.iconUrl %>" alt="" /><% } else { %><span class="gi"><%= guild.name.slice(0, 1) %></span><% } %>
+            <%= guild.name %>
+          </summary>
+          <div class="menu">
+            <% (typeof userGuilds !== "undefined" ? userGuilds : []).forEach(ug => { %>
+              <a href="/dashboard/<%= ug.id %>" class="<%= ug.id === guild.id ? 'current' : '' %>">
+                <% if (ug.iconUrl) { %><img src="<%= ug.iconUrl %>" alt="" width="22" height="22" style="border-radius: 6px;" /><% } else { %><span class="gi"><%= ug.name.slice(0, 1) %></span><% } %>
+                <%= ug.name %>
+              </a>
+            <% }) %>
+          </div>
+        </details>
+        <% if (user) { %>
+          <div class="top-user">
+            <% if (user.avatar) { %><img src="https://cdn.discordapp.com/avatars/<%= user.id %>/<%= user.avatar %>.png?size=64" alt="" /><% } %>
+            <span><strong><%= user.username %></strong><a href="/logout">Déconnexion</a></span>
+          </div>
+        <% } %>
+      </div>
     </div>
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <script>
+      // Recherche : filtre les cartes de modules si presentes, sinon le menu.
+      function nocturneSearch(q) {
+        q = q.trim().toLowerCase();
+        var tiles = document.querySelectorAll(".module-tile[data-name]");
+        if (tiles.length) {
+          if (window.showTab) window.showTab("modules");
+          tiles.forEach(function (t) { t.dataset.search = !q || t.dataset.name.indexOf(q) !== -1 ? "1" : "0"; });
+          if (window.applyFilters) window.applyFilters();
+          return;
+        }
+        document.querySelectorAll(".sidebar .nav-group").forEach(function (g) {
+          var any = false;
+          g.querySelectorAll(".nav-link").forEach(function (a) {
+            var ok = !q || a.dataset.name.indexOf(q) !== -1;
+            a.style.display = ok ? "" : "none";
+            any = any || ok;
+          });
+          g.style.display = any ? "" : "none";
+          if (q) g.open = true;
+        });
+      }
+      // Notifications d'activite en direct (arrivees, departs, sanctions).
+      (function () {
+        var last = Number(sessionStorage.getItem("nocturne-activity-<%= guild.id %>") || 0);
+        function poll(first) {
+          fetch("/dashboard/<%= guild.id %>/activity?after=" + last, { headers: { Accept: "application/json" } })
+            .then(function (r) { return r.ok ? r.json() : []; })
+            .then(function (events) {
+              events.forEach(function (e) {
+                last = Math.max(last, e.id);
+                if (first) return; // pas de rafale au chargement : seulement les nouveaux evenements
+                var box = document.getElementById("toasts");
+                var t = document.createElement("div");
+                t.className = "toast";
+                var s = document.createElement("small"); s.textContent = e.when;
+                var b = document.createElement("strong"); b.textContent = e.icon + " " + e.title;
+                var d = document.createElement("span"); d.textContent = e.detail;
+                t.append(s, b, d);
+                box.prepend(t);
+                setTimeout(function () { t.remove(); }, 8000);
+              });
+              sessionStorage.setItem("nocturne-activity-<%= guild.id %>", String(last));
+            })
+            .catch(function () {});
+        }
+        poll(last === 0);
+        setInterval(function () { poll(false); }, 15000);
+      })();
+    </script>
     <div class="content">
     <% if (saved) { %><div class="notice">Modifications enregistrées.</div><% } %>

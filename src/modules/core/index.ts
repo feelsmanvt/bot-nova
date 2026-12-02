@@ -3,6 +3,7 @@ import { config } from "../../config";
 import { updateGuildConfig } from "../../core/guildConfig";
 import { logger } from "../../core/logger";
 import { startScheduler } from "../../core/scheduler";
+import { pushActivity } from "../../core/activity";
 import { LOCALE_NAMES, t } from "../../i18n";
 import { embed, successEmbed } from "../../bot/embeds";
 import { handleInteraction } from "../../bot/interactions";
@@ -85,5 +86,14 @@ export const coreModule: BotModule = {
       },
     }),
     defineEvent({ event: "interactionCreate", run: (_client, interaction) => handleInteraction(interaction) }),
+    // Flux d'activite du dashboard (notifications en direct).
+    defineEvent({
+      event: "guildMemberAdd",
+      run: (_c, member) => pushActivity(member.guild.id, { icon: "📥", title: "Arrivée", detail: member.user.username }),
+    }),
+    defineEvent({
+      event: "guildMemberRemove",
+      run: (_c, member) => pushActivity(member.guild.id, { icon: "📤", title: "Départ", detail: member.user.username }),
+    }),
   ],
 };

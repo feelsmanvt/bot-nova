@@ -1,50 +1,144 @@
 <%- include("../partials/head") %>
 <%- include("../partials/sidebar") %>
-<h1>Bonsoir, <%= user ? user.username : "" %> 🌙</h1>
-<p class="subtitle">Vue d'ensemble de <strong><%= guild.name %></strong>. Active les modules dont tu as besoin, puis règle-les depuis le menu.</p>
-
-<div class="stat-row">
-  <div class="stat"><span class="stat-value"><%= stats.members %></span><span class="stat-label">membres<%= stats.online ? " · " + stats.online + " en ligne" : "" %></span></div>
-  <div class="stat"><span class="stat-value"><%= stats.enabled %>/<%= stats.total %></span><span class="stat-label">modules actifs</span></div>
-  <div class="stat"><span class="stat-value"><%= stats.commands %></span><span class="stat-label">commandes slash</span></div>
-  <div class="stat"><span class="stat-value">#<%= stats.cases %></span><span class="stat-label">dernier dossier de modération</span></div>
+<div class="page-title">
+  <h1><%= guild.name %></h1>
+  <p>Nocturne · <%= stats.enabled %> modules actifs sur <%= stats.total %> · <%= stats.commands %> commandes slash</p>
 </div>
 
-<form method="post" action="/dashboard/<%= guild.id %>">
-  <input type="hidden" name="_csrf" value="<%= csrf %>" />
+<div class="tabs" role="tablist">
+  <button type="button" data-tab="general" class="on" role="tab">Général</button>
+  <button type="button" data-tab="modules" role="tab">Modules</button>
+</div>
+
+<!-- Onglet General : etat du bot, chiffres, activite, langue -->
+<section class="tab-panel" data-panel="general">
+  <div class="stat-row">
+    <div class="stat"><span class="stat-value"><%= stats.members %></span><span class="stat-label">membres<%= stats.online ? " · " + stats.online + " en ligne" : "" %></span></div>
+    <div class="stat"><span class="stat-value"><%= stats.enabled %>/<%= stats.total %></span><span class="stat-label">modules actifs</span></div>
+    <div class="stat"><span class="stat-value"><%= stats.commands %></span><span class="stat-label">commandes slash</span></div>
+    <div class="stat"><span class="stat-value">#<%= stats.cases %></span><span class="stat-label">dernier dossier de modération</span></div>
+  </div>
+  <div class="two-col">
+    <div class="card status-card">
+      <h2>État du bot</h2>
+      <div class="status-grid">
+        <div><span class="<%= botStatus.online ? 'online' : '' %>"><%= botStatus.online ? "En ligne" : "Hors ligne" %></span><strong><%= botStatus.tag %></strong></div>
+        <div>Uptime <strong><%= botStatus.uptime %></strong></div>
+        <div>Serveurs <strong><%= botStatus.servers %></strong></div>
+        <div>Utilisateurs <strong><%= botStatus.users.toLocaleString("fr-FR") %></strong></div>
+        <div>Latence <strong><%= botStatus.latency %> ms</strong></div>
+        <div>Langue <strong><%= locales[config.locale] || config.locale %></strong></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Activité récente</h2>
+      <% if (!activity.length) { %>
+        <p class="muted small" style="margin: 0;">Rien pour l'instant. Les arrivées, départs et sanctions s'afficheront ici et en notification.</p>
+      <% } else { %>
+        <ul class="activity">
+          <% activity.forEach(e => { %><li><time><%= e.when %></time><span><%= e.icon %> <strong><%= e.title %></strong> · <%= e.detail %></span></li><% }) %>
+        </ul>
+      <% } %>
+    </div>
+  </div>
+  <form method="post" action="/dashboard/<%= guild.id %>/locale" class="card">
+    <input type="hidden" name="_csrf" value="<%= csrf %>" />
+    <h2>🌐 Langue du bot</h2>
+    <div class="row">
+      <select name="locale" aria-label="Langue" style="max-width: 240px;">
+        <% Object.entries(locales).forEach(([code, name]) => { %><option value="<%= code %>" <%= config.locale === code ? "selected" : "" %>><%= name %></option><% }) %>
+      </select>
+      <button class="btn small" type="submit">Enregistrer</button>
+    </div>
+    <p class="hint">Chaque texte reste modifiable dans <a href="/dashboard/<%= guild.id %>/messages">Textes du bot</a>.</p>
+  </form>
+</section>
+
+<!-- Onglet Modules : cartes avec interrupteur instantane -->
+<section class="tab-panel" data-panel="modules" hidden>
+  <div class="toolbar">
+    <div class="filters">
+      <label><span class="switch sm"><input type="checkbox" id="f-on" checked onchange="applyFilters()" /><span class="slider"></span></span> Actifs</label>
+      <label><span class="switch sm"><input type="checkbox" id="f-off" checked onchange="applyFilters()" /><span class="slider"></span></span> Inactifs</label>
+    </div>
+    <span class="save-state" id="save-state">Chaque interrupteur s'enregistre immédiatement.</span>
+  </div>
   <% groups.forEach(group => { %>
-    <div class="group-title"><%= group.title %></div>
+    <div class="group-title" data-group><%= group.title %></div>
     <div class="module-grid">
       <% group.items.forEach(m => { const on = config.modules[m.id] !== false; %>
-        <div class="module-tile <%= on ? '' : 'off' %>">
+        <div class="module-tile <%= on ? '' : 'off' %>" data-name="<%= m.name.toLowerCase() %>" data-on="<%= on ? 1 : 0 %>" data-search="1" style="--tile: <%= m.color %>">
           <div class="head">
             <span class="ic"><%= m.icon %></span>
-            <a class="name" href="<%= m.href %>"><%= m.name %></a>
+            <span class="titles">
+              <a class="name" href="<%= m.href %>"><%= m.name %></a>
+              <span class="state <%= on ? '' : 'off' %>"><%= on ? "Activé" : "Désactivé" %></span>
+            </span>
             <label class="switch" title="Activer <%= m.name %>">
-              <input type="checkbox" name="modules" value="<%= m.id %>" <%= on ? "checked" : "" %> />
+              <input type="checkbox" <%= on ? "checked" : "" %> onchange="toggleModule('<%= m.id %>', this)" />
               <span class="slider"></span>
             </label>
           </div>
           <div class="desc"><%= m.description %></div>
           <div class="foot">
-            <span><%= m.commands.length ? m.commands.length + " commande" + (m.commands.length > 1 ? "s" : "") : "automatique" %></span>
+            <span class="chips"><span class="chip">⌨️ <%= m.commands.length ? m.commands.length + " commande" + (m.commands.length > 1 ? "s" : "") : "automatique" %></span></span>
             <a href="<%= m.href %>">Régler →</a>
           </div>
         </div>
       <% }) %>
     </div>
   <% }) %>
+</section>
 
-  <div class="card" style="margin-top: 22px;">
-    <h2>🌐 Langue du bot</h2>
-    <select id="locale" name="locale" aria-label="Langue">
-      <% Object.entries(locales).forEach(([code, name]) => { %>
-        <option value="<%= code %>" <%= config.locale === code ? "selected" : "" %>><%= name %></option>
-      <% }) %>
-    </select>
-    <p class="hint">Tous les textes restent modifiables un par un dans <a href="/dashboard/<%= guild.id %>/messages">Textes du bot</a>.</p>
-  </div>
+<script>
+  (function () {
+    var tabs = document.querySelectorAll(".tabs button");
+    window.showTab = function (name) {
+      tabs.forEach(function (b) { b.classList.toggle("on", b.dataset.tab === name); });
+      document.querySelectorAll(".tab-panel").forEach(function (p) { p.hidden = p.dataset.panel !== name; });
+      if (location.hash !== "#" + name && name === "modules") history.replaceState(null, "", "#modules");
+      if (name === "general" && location.hash) history.replaceState(null, "", location.pathname + location.search);
+    };
+    tabs.forEach(function (b) { b.addEventListener("click", function () { window.showTab(b.dataset.tab); }); });
+    if (location.hash === "#modules") window.showTab("modules");
 
-  <div class="form-actions sticky-actions"><button class="btn" type="submit">Enregistrer</button></div>
-</form>
+    window.applyFilters = function () {
+      var on = document.getElementById("f-on").checked;
+      var off = document.getElementById("f-off").checked;
+      document.querySelectorAll(".module-tile[data-name]").forEach(function (t) {
+        var state = t.dataset.on === "1" ? on : off;
+        t.hidden = !(state && t.dataset.search !== "0");
+      });
+      // Masque les titres de groupe vides.
+      document.querySelectorAll("[data-group]").forEach(function (title) {
+        var grid = title.nextElementSibling;
+        title.hidden = !grid.querySelector(".module-tile:not([hidden])");
+      });
+    };
+
+    window.toggleModule = function (id, input) {
+      var tile = input.closest(".module-tile");
+      var state = document.getElementById("save-state");
+      var body = new URLSearchParams({ _csrf: "<%= csrf %>", module: id, enabled: input.checked ? "1" : "0" });
+      state.textContent = "Enregistrement…";
+      fetch("/dashboard/<%= guild.id %>/toggle", { method: "POST", body: body, headers: { Accept: "application/json" } })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (res) {
+          tile.dataset.on = res.enabled ? "1" : "0";
+          tile.classList.toggle("off", !res.enabled);
+          var label = tile.querySelector(".state");
+          label.textContent = res.enabled ? "Activé" : "Désactivé";
+          label.classList.toggle("off", !res.enabled);
+          var dot = document.querySelector('.sidebar .nav-link[href$="/' + id + '"] .dot');
+          if (dot) dot.classList.toggle("on", res.enabled);
+          state.textContent = "Enregistré ✓";
+          window.applyFilters();
+        })
+        .catch(function () {
+          input.checked = !input.checked;
+          state.textContent = "Échec de l'enregistrement, recharge la page.";
+        });
+    };
+  })();
+</script>
 <%- include("../partials/sidebar-end") %>
