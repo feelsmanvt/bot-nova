@@ -55,7 +55,10 @@ registerStrings({
 const cache = new Map<string, Map<string, { uses: number; inviterId: string | null }>>();
 
 async function refresh(guild: Guild): Promise<Map<string, { uses: number; inviterId: string | null }> | null> {
-  const invites = await guild.invites.fetch().catch(() => null);
+  const invites = await guild.invites.fetch().catch((err: Error) => {
+    logger.warn(`Invitations illisibles sur ${guild.name} :`, err.message);
+    return null;
+  });
   if (!invites) return null;
   const map = new Map([...invites.values()].map((i) => [i.code, { uses: i.uses ?? 0, inviterId: i.inviterId }]));
   if (guild.vanityURLCode) {
@@ -114,10 +117,10 @@ export function topInviters(guildId: string, limit = 10): ({ userId: string } & 
 
 async function onJoin(member: GuildMember): Promise<void> {
   if (!isModuleEnabled(member.guild.id, "invites")) return;
-  const before = cache.get(member.guild.id) ?? new Map();
+  // Sans cache precedent, toute invitation paraitrait "nouvelle" : on n'attribue pas l'arrivee plutot que de se tromper.
+  const before = cache.get(member.guild.id);
   const after = await refresh(member.guild);
-  if (!after) return;
-  const used = findUsedInvite(before, after);
+  const used = before && after ? findUsedInvite(before, after) : null;
   const cfg = moduleConfig<InvitesConfig>(member.guild.id, "invites");
   const fake = Date.now() - member.user.createdTimestamp < cfg.fakeAccountDays * 86_400_000 ? 1 : 0;
   db()
@@ -175,6 +178,10 @@ export const invitesModule: BotModule = {
       async run(client) {
         for (const guild of client.guilds.cache.values()) await refresh(guild);
         logger.info(`Invitations mises en cache pour ${cache.size} serveur(s)`);
+        // Nouvel essai pour les serveurs pas encore disponibles au demarrage.
+        setTimeout(async () => {
+          for (const guild of client.guilds.cache.values()) if (!cache.has(guild.id)) await refresh(guild);
+        }, 30_000);
       },
     }),
     defineEvent({ event: "inviteCreate", run: (_c, invite) => (invite.guild && "invites" in invite.guild ? refresh(invite.guild as Guild) : undefined) }),
