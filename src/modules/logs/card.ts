@@ -16,14 +16,26 @@ export interface CardTarget {
 }
 
 export interface CardInput {
-  target: CardTarget;
+  /** Membre concerne (sa PP sert de vignette). Absent : `title` + `thumbnailUrl` sont utilises. */
+  target?: CardTarget | null;
+  title?: string;
+  thumbnailUrl?: string | null;
   color: number;
   /** Ligne principale, ex : "⏱️ **Timeout** <t:..:R> (`1m`) :" */
   headline: string;
   /** Texte affiche dans le bloc encadre (raison, contenu du message...). */
-  block: string;
+  block?: string | null;
+  /** Blocs encadres supplementaires avec un titre (ex : Avant / Apres). */
+  blocks?: { label: string; text: string }[];
+  /** Lignes libres (markdown) apres les blocs. */
+  lines?: string[];
   /** Petites lignes de bas de carte (statut du MP, dossier, moderateur...). */
   footer: string[];
+}
+
+/** Cible de carte a partir d'un utilisateur Discord. */
+export function targetOf(user: { id: string; username: string; displayAvatarURL(options?: { size?: number }): string }): CardTarget {
+  return { id: user.id, username: user.username, avatarUrl: user.displayAvatarURL({ size: 256 }) };
 }
 
 /** Neutralise les ``` pour qu'un texte utilisateur ne casse pas le bloc de code. */
@@ -42,17 +54,27 @@ export function codeBlock(text: string, max = 900): string {
  *   -# pied de carte
  */
 export function logCard(input: CardInput): ContainerBuilder {
-  const header = new SectionBuilder()
-    .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(`## <@${input.target.id}> (${input.target.username})`),
-      new TextDisplayBuilder().setContent(`🆔 \`${input.target.id}\``),
-    )
-    .setThumbnailAccessory(new ThumbnailBuilder().setURL(input.target.avatarUrl));
-  const container = new ContainerBuilder()
-    .setAccentColor(input.color)
-    .addSectionComponents(header)
+  const container = new ContainerBuilder().setAccentColor(input.color);
+  const thumbnail = input.target?.avatarUrl ?? input.thumbnailUrl ?? null;
+  const headerTexts = input.target
+    ? [`## <@${input.target.id}> (${input.target.username})`, `🆔 \`${input.target.id}\``]
+    : [`## ${input.title ?? "—"}`];
+  if (thumbnail) {
+    container.addSectionComponents(
+      new SectionBuilder()
+        .addTextDisplayComponents(...headerTexts.map((t) => new TextDisplayBuilder().setContent(t)))
+        .setThumbnailAccessory(new ThumbnailBuilder().setURL(thumbnail)),
+    );
+  } else {
+    container.addTextDisplayComponents(new TextDisplayBuilder().setContent(headerTexts.join("\n")));
+  }
+  const body = [input.headline];
+  if (input.block !== undefined && input.block !== null) body.push(codeBlock(input.block));
+  for (const b of input.blocks ?? []) body.push(`**${b.label}**\n${codeBlock(b.text, 700)}`);
+  body.push(...(input.lines ?? []));
+  container
     .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`${input.headline}\n${codeBlock(input.block)}`));
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(body.join("\n")));
   if (input.footer.length) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(input.footer.map((l) => `-# ${l}`).join("\n")));
   return container;
 }

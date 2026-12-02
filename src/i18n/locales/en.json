@@ -202,5 +202,7 @@
   "backup.done.description": "Roles created: {rolesCreated}\nChannels created: {channelsCreated}\nItems deleted: {deleted}\nErrors: {errors}",
   "logs.card.dmSent": "📨 The member was notified by DM.",
   "logs.card.dmFailed": "ℹ️ The DM could not be sent.",
-  "logs.card.case": "🆔 `#{number}` • Mod: {mod}"
+  "logs.card.case": "🆔 `#{number}` • Mod: {mod}",
+  "logs.in": "in {channel}",
+  "logs.jump": "jump to message"
 }

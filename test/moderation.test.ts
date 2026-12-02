@@ -5,6 +5,7 @@ import type { EscalationStep } from "../src/core/guildConfig";
 import { commands } from "../src/bot/registry";
 import { purgeMatches } from "../src/modules/moderation/commands";
 import { caseCard } from "../src/modules/moderation/actions";
+import { logCard } from "../src/modules/logs/card";
 import { t } from "../src/i18n";
 import { checkHierarchy } from "../src/modules/moderation/hierarchy";
 import { activeStrikePoints, createCase, deactivateCase, escalationFor, getCase, listCases } from "../src/modules/moderation/service";
@@ -89,6 +90,28 @@ test("toutes les commandes slash sont valides pour l'API Discord", () => {
   }
   // Moindre privilege : aucune commande ne doit exiger Administrator.
   for (const command of commands.values()) assert.notEqual(command.data.toJSON().default_member_permissions, "8");
+});
+
+test("carte de log generique : avec membre, sans membre, blocs avant/apres", () => {
+  const withUser = JSON.stringify(
+    logCard({
+      target: { id: "1", username: "nuit", avatarUrl: "https://x/a.png" },
+      color: 1,
+      headline: "✏️ **Message modifié**",
+      blocks: [
+        { label: "Avant", text: "salut" },
+        { label: "Après", text: "salut ```hack```" },
+      ],
+      footer: ["🆔 `9`"],
+    }).toJSON(),
+  );
+  assert.match(withUser, /"url":"https:\/\/x\/a.png"/);
+  assert.match(withUser, /\*\*Avant\*\*\\n```\\nsalut\\n```/);
+  assert.match(withUser, /salut ʼʼʼhackʼʼʼ/);
+  assert.match(withUser, /-# 🆔 `9`/);
+  const noTarget = logCard({ title: "Serveur", thumbnailUrl: null, color: 1, headline: "🧹 purge", footer: [] }).toJSON();
+  assert.equal(noTarget.components[0].type, 10, "sans vignette : simple texte en en-tete");
+  assert.match(JSON.stringify(noTarget), /## Serveur/);
 });
 
 test("carte de log d'une sanction : PP, duree, raison et statut du MP", () => {

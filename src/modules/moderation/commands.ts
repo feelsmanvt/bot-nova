@@ -9,9 +9,10 @@ import {
   type Message,
 } from "discord.js";
 import { formatDuration, MAX_TIMEOUT_MS, parseDuration } from "../../core/duration";
-import { embed, errorEmbed, successEmbed } from "../../bot/embeds";
+import { COLORS, embed, errorEmbed, successEmbed } from "../../bot/embeds";
 import type { Command, CommandContext } from "../../bot/types";
-import { sendLog } from "../logs/send";
+import { logCard, targetOf } from "../logs/card";
+import { sendLogCard } from "../logs/send";
 import { banUser, kickMember, muteMember, unbanUser, unmuteMember, warnMember } from "./actions";
 import { checkHierarchy } from "./hierarchy";
 import { createCase, deactivateCase, getCase, listCases, activeStrikePoints } from "./service";
@@ -215,10 +216,16 @@ const purge: Command = {
     const toDelete = fetched.filter((m) => m.createdTimestamp > twoWeeks && purgeMatches(m, filter, user?.id ?? null));
     const deleted = await channel.bulkDelete(toDelete, true);
     const c = createCase({ guildId: interaction.guildId, type: "purge", userId: user?.id ?? interaction.user.id, moderatorId: interaction.user.id, reason: `${deleted.size} messages dans #${channel.name}` });
-    await sendLog(
+    await sendLogCard(
       interaction.guild,
       "moderation",
-      embed().setTitle(ctx.t("mod.case.title", { number: c.caseNumber, type: ctx.t("mod.type.purge") })).setDescription(ctx.t("mod.done.purge", { count: deleted.size, channel: `<#${channel.id}>` })),
+      logCard({
+        ...(user ? { target: targetOf(user) } : { title: `#${channel.name}`, thumbnailUrl: interaction.guild.iconURL({ size: 256 }) }),
+        color: COLORS.info,
+        headline: `🧹 **${ctx.t("mod.type.purge")}** — ${ctx.t("mod.done.purge", { count: deleted.size, channel: `<#${channel.id}>` })}`,
+        lines: filter ? [`Filtre : \`${filter}\``] : [],
+        footer: [ctx.t("logs.card.case", { number: c.caseNumber, mod: `<@${interaction.user.id}>` })],
+      }),
     );
     await interaction.editReply({ embeds: [successEmbed(ctx.t("mod.done.purge", { count: deleted.size, channel: `<#${channel.id}>` }))] });
   },

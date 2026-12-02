@@ -7,7 +7,8 @@ import { COLORS, embed } from "../../bot/embeds";
 import { contextFor } from "../../bot/context";
 import type { BotModule } from "../../bot/registry";
 import { defineEvent } from "../../bot/types";
-import { sendLog } from "../logs/send";
+import { logCard, targetOf } from "../logs/card";
+import { sendLogCard } from "../logs/send";
 
 /** Actions du journal d'audit surveillees, avec leur cle de traduction. */
 export const WATCHED_ACTIONS: Partial<Record<AuditLogEvent, string>> = {
@@ -64,14 +65,28 @@ async function neutralize(guild: Guild, executorId: string, actionKeys: string[]
   }
 
   const summary = [...new Set(actionKeys)].map((k) => t(`antinuke.action.${k}`)).join(", ");
+  const executor = await guild.client.users.fetch(executorId).catch(() => null);
+  await sendLogCard(
+    guild,
+    "moderation",
+    logCard({
+      ...(executor ? { target: targetOf(executor) } : { title: `<@${executorId}>` }),
+      color: COLORS.danger,
+      headline: `🛡️ **${t("antinuke.title")}** — ${t("antinuke.description", { user: `<@${executorId}>`, count: actionKeys.length, seconds: cfg.windowSeconds })}`,
+      block: summary || "—",
+      lines: [`**${t("antinuke.response")}** : ${result}`],
+      footer: [],
+    }),
+  );
+  // MP au proprietaire : embed classique (les cartes ne s'affichent pas partout en MP).
   const e = embed(COLORS.danger)
     .setTitle(t("antinuke.title"))
     .setDescription(t("antinuke.description", { user: `<@${executorId}>`, count: actionKeys.length, seconds: cfg.windowSeconds }))
     .addFields({ name: t("antinuke.actions"), value: summary || "—" }, { name: t("antinuke.response"), value: result })
+    .setFooter({ text: guild.name })
     .setTimestamp();
-  await sendLog(guild, "moderation", e);
   const owner = await guild.fetchOwner().catch(() => null);
-  await owner?.send({ embeds: [e.setFooter({ text: guild.name })] }).catch(() => null);
+  await owner?.send({ embeds: [e] }).catch(() => null);
 }
 
 async function onAuditEntry(entry: GuildAuditLogsEntry, guild: Guild): Promise<void> {

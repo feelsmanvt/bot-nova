@@ -8,7 +8,8 @@ import { COLORS, embed, errorEmbed, successEmbed } from "../../bot/embeds";
 import { contextFor } from "../../bot/context";
 import type { BotModule } from "../../bot/registry";
 import { defineEvent, type Command } from "../../bot/types";
-import { sendLog } from "../logs/send";
+import { logCard } from "../logs/card";
+import { sendLogCard } from "../logs/send";
 import { getRaidState, lockChannels, raiseVerification, setRaidState, unlockChannels } from "./lockdown";
 
 export const END_RAID_TASK = "antiraid.end";
@@ -17,10 +18,10 @@ const DAY = 24 * 60 * 60 * 1000;
 
 async function alert(guild: Guild, text: string, color: number): Promise<void> {
   const cfg = getGuildConfig(guild.id).antiraid;
-  const e = embed(color).setTitle("🛡️ Anti-raid").setDescription(text).setTimestamp();
+  const card = logCard({ title: `🛡️ Anti-raid — ${guild.name}`, thumbnailUrl: guild.iconURL({ size: 256 }), color, headline: text, footer: [`<t:${Math.floor(Date.now() / 1000)}:F>`] });
   const channel = cfg.alertChannelId ? guild.channels.cache.get(cfg.alertChannelId) : null;
-  if (channel?.isTextBased()) await channel.send({ embeds: [e] }).catch(() => null);
-  else await sendLog(guild, "moderation", e);
+  if (channel?.isTextBased()) await channel.send({ components: [card], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } }).catch(() => null);
+  else await sendLogCard(guild, "moderation", card);
 }
 
 /** Mesures appliquees a un membre arrive pendant un raid. */

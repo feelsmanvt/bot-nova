@@ -202,5 +202,7 @@
   "backup.done.description": "Rôles créés : {rolesCreated}\nSalons créés : {channelsCreated}\nÉléments supprimés : {deleted}\nErreurs : {errors}",
   "logs.card.dmSent": "📨 Le membre a été prévenu en MP.",
   "logs.card.dmFailed": "ℹ️ Le DM n'a pas été envoyé.",
-  "logs.card.case": "🆔 `#{number}` • Mod : {mod}"
+  "logs.card.case": "🆔 `#{number}` • Mod : {mod}",
+  "logs.in": "dans {channel}",
+  "logs.jump": "aller au message"
 }

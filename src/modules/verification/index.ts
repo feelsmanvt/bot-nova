@@ -21,7 +21,8 @@ import { COLORS, embed, errorEmbed, successEmbed } from "../../bot/embeds";
 import { contextFor } from "../../bot/context";
 import type { BotModule } from "../../bot/registry";
 import { defineEvent, type Command, type ComponentHandler } from "../../bot/types";
-import { sendLog } from "../logs/send";
+import { logCard, targetOf } from "../logs/card";
+import { sendLogCard } from "../logs/send";
 import { codeMatches, randomCode, renderCaptcha } from "./captcha";
 import { createVerifyToken } from "./token";
 
@@ -49,7 +50,7 @@ export async function grantVerification(guild: Guild, userId: string): Promise<"
   if (cfg.unverifiedRoleId && member.roles.cache.has(cfg.unverifiedRoleId)) await member.roles.remove(cfg.unverifiedRoleId, t("verify.reason")).catch(() => null);
   cancelTasks(KICK_TASK, guild.id, (p) => p.userId === userId);
   pending.delete(`${guild.id}:${userId}`);
-  await sendLog(guild, "members", embed(COLORS.success).setDescription(t("verify.log", { user: `<@${userId}>`, mode: t(`verify.mode.${cfg.mode}`) })));
+  await sendLogCard(guild, "members", logCard({ target: targetOf(member.user), color: COLORS.success, headline: t("verify.log", { user: `<@${userId}>`, mode: t(`verify.mode.${cfg.mode}`) }), footer: [] }));
   return "ok";
 }
 
