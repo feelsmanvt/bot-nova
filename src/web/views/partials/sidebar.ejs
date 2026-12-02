@@ -1,0 +1,19 @@
+<div class="layout">
+  <nav class="sidebar">
+    <a class="brand" href="/"><img src="/public/img/nocturne-64.png" alt="" width="26" height="26" /><span>Nocturne</span></a>
+    <a class="back-link" href="/dashboard">← Mes serveurs</a>
+    <div class="guild-name"><% if (guild.iconUrl) { %><img src="<%= guild.iconUrl %>" alt="" /><% } %><span><%= guild.name %></span></div>
+    <a class="nav-link <%= active === 'overview' ? 'active' : '' %>" href="/dashboard/<%= guild.id %>">Vue d'ensemble</a>
+    <div class="nav-title">Modules</div>
+    <% navModules.forEach(m => { %>
+      <a class="nav-link <%= active === m.id ? 'active' : '' %> <%= config.modules[m.id] === false ? 'disabled' : '' %>" href="/dashboard/<%= guild.id %>/<%= m.id %>"><%= m.name %></a>
+    <% }) %>
+    <% if (user) { %>
+      <div class="side-user">
+        <% if (user.avatar) { %><img src="https://cdn.discordapp.com/avatars/<%= user.id %>/<%= user.avatar %>.png?size=64" alt="" /><% } %>
+        <span><%= user.username %></span> · <a href="/logout">Déconnexion</a>
+      </div>
+    <% } %>
+  </nav>
+  <main class="main">
+    <% if (saved) { %><div class="notice">Modifications enregistrées.</div><% } %>

@@ -1,0 +1,39 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<h1>Vue d'ensemble</h1>
+<p class="subtitle"><%= memberCount %> membres · active ou désactive chaque module de Nocturne.</p>
+
+<form method="post" action="/dashboard/<%= guild.id %>">
+  <input type="hidden" name="_csrf" value="<%= csrf %>" />
+  <div class="card">
+    <h2>Modules</h2>
+    <div class="module-list">
+      <% toggleable.forEach(m => { %>
+        <div class="module-row">
+          <div>
+            <div class="name"><a href="/dashboard/<%= guild.id %>/<%= m.id %>"><%= m.name %></a></div>
+            <div class="desc"><%= m.description %></div>
+            <% if (m.commands.length) { %><div class="desc"><% m.commands.forEach(c => { %><code>/<%= c %></code> <% }) %></div><% } %>
+          </div>
+          <label class="switch" title="Activer <%= m.name %>">
+            <input type="checkbox" name="modules" value="<%= m.id %>" <%= config.modules[m.id] !== false ? "checked" : "" %> />
+            <span class="slider"></span>
+          </label>
+        </div>
+      <% }) %>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Langue</h2>
+    <label for="locale">Langue des messages du bot</label>
+    <select id="locale" name="locale">
+      <% Object.entries(locales).forEach(([code, name]) => { %>
+        <option value="<%= code %>" <%= config.locale === code ? "selected" : "" %>><%= name %></option>
+      <% }) %>
+    </select>
+  </div>
+
+  <div class="form-actions"><button class="btn" type="submit">Enregistrer</button></div>
+</form>
+<%- include("../partials/sidebar-end") %>

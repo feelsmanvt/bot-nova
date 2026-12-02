@@ -14,3 +14,4 @@ data/.build-hash
 .claude/settings.local.json
 cloudflare/*.json
 cloudflare/config.yml
+data/.deploy-hash
