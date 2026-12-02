@@ -161,6 +161,8 @@ export function createApp(client: Client): express.Express {
   app.set("trust proxy", 1); // derriere le tunnel Cloudflare
   app.disable("x-powered-by");
 
+  // Version dans le chemin (et non en ?v=) : le cache Cloudflare de la zone ignore les parametres d'URL.
+  app.use("/public/v/:version", express.static(path.join(webRoot, "public"), { maxAge: "30d", immutable: true }));
   app.use("/public", express.static(path.join(webRoot, "public"), { maxAge: "7d" }));
   app.use(express.urlencoded({ extended: true, limit: "100kb" }));
   app.use(

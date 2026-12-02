@@ -128,10 +128,10 @@ svg.i.lg { width: 22px; height: 22px; }
 /* ---------- Dashboard : contenu ---------- */
 .main { flex: 1; min-width: 0; padding: 0 36px 60px; position: relative; }
 .topbar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 14px; height: 68px; margin: 0 -36px 30px; padding: 0 36px; background: rgba(11, 13, 17, 0.88); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line-soft); }
-.top-search { position: relative; flex: 1; max-width: 380px; }
-.top-search svg.i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--faint); width: 16px; height: 16px; }
-.top-search input { width: 100%; max-width: none; padding: 8px 12px 8px 36px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--panel); color: var(--text); font: 13.5px inherit; font-family: inherit; }
-.top-search input:focus { outline: none; border-color: var(--accent); }
+.top-search { position: relative; flex: 1; max-width: 380px; margin: 0; font-weight: 400; }
+.top-search svg.i { position: absolute; z-index: 1; pointer-events: none; left: 12px; top: 50%; transform: translateY(-50%); color: var(--faint); width: 16px; height: 16px; }
+.top-search input[type="search"] { width: 100%; max-width: none; padding: 8px 12px 8px 36px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--panel); color: var(--text); font: 13.5px inherit; font-family: inherit; }
+.top-search input[type="search"]:focus { outline: none; border-color: var(--accent); }
 .top-right { margin-left: auto; display: flex; align-items: center; gap: 14px; }
 .guild-picker { position: relative; }
 .guild-picker > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 6px; border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: 13.5px; }
@@ -167,8 +167,8 @@ svg.i.lg { width: 22px; height: 22px; }
 .tab-panel[hidden] { display: none; }
 
 .card { padding: 20px 22px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); margin-bottom: 16px; }
-.card > h2:first-child, .card h3.title { display: flex; align-items: center; gap: 8px; }
-.card > h2:first-child svg.i { color: var(--muted); }
+.card h2, .card h3.title { display: flex; align-items: center; gap: 8px; }
+.card h2 svg.i { color: var(--muted); }
 
 .stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 24px; }
 .stat { padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
