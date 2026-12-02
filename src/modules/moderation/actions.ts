@@ -1,6 +1,7 @@
 import type { Guild, GuildMember, User } from "discord.js";
 import { formatDuration, MAX_TIMEOUT_MS } from "../../core/duration";
-import { getGuildConfig } from "../../core/guildConfig";
+import { config } from "../../config";
+import { getGuildConfig, isModuleEnabled } from "../../core/guildConfig";
 import { logger } from "../../core/logger";
 import { cancelTasks, scheduleTask } from "../../core/scheduler";
 import { COLORS, embed } from "../../bot/embeds";
@@ -65,6 +66,9 @@ async function notifyUser(user: User, guild: Guild, c: ModCase, ctx: Ctx): Promi
     .setDescription(ctx.t(`mod.dm.${c.type}`, { server: guild.name }))
     .addFields({ name: ctx.t("mod.case.reason"), value: c.reason || ctx.t("mod.noReason") });
   if (c.durationMs) e.addFields({ name: ctx.t("mod.case.duration"), value: formatDuration(c.durationMs) });
+  if (["ban", "tempban", "mute"].includes(c.type) && isModuleEnabled(guild.id, "appeals")) {
+    e.addFields({ name: ctx.t("mod.dm.appeal"), value: `${config.web.panelUrl}/appeal/${guild.id}` });
+  }
   return user
     .send({ embeds: [e] })
     .then(() => true)

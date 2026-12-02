@@ -1,0 +1,25 @@
+<%- include("../partials/head") %>
+<%- include("../partials/header") %>
+<div class="page" style="max-width: 640px; padding-top: 36px;">
+  <div class="row" style="gap: 14px; margin-bottom: 14px;">
+    <% if (guild.iconUrl) { %><img src="<%= guild.iconUrl %>" alt="" width="48" height="48" style="border-radius: 50%;" /><% } %>
+    <div><h1 style="margin: 0;">Contester une sanction</h1><p class="subtitle" style="margin: 0;"><%= guild.name %></p></div>
+  </div>
+  <% if (sent) { %>
+    <div class="notice">Ton appel a été envoyé au staff. La réponse te sera transmise en message privé.</div>
+  <% } else if (!sanction) { %>
+    <div class="card muted">Tu n'as aucune sanction active sur ce serveur (ni bannissement, ni mute).</div>
+  <% } else if (!allowed) { %>
+    <div class="card muted">Tu as déjà un appel en cours ou trop récent. Patiente avant d'en déposer un nouveau.</div>
+  <% } else { %>
+    <form method="post" action="/appeal/<%= guild.id %>" class="card">
+      <input type="hidden" name="_csrf" value="<%= csrf %>" />
+      <p>Sanction concernée : <strong><%= sanction === "ban" ? "bannissement" : "mute" %></strong></p>
+      <p class="muted"><%= intro %></p>
+      <label for="message">Ton message (20 caractères minimum)</label>
+      <textarea id="message" name="message" rows="7" minlength="20" maxlength="2000" required style="max-width: none;"></textarea>
+      <div class="form-actions"><button class="btn" type="submit">Envoyer l'appel</button></div>
+    </form>
+  <% } %>
+</div>
+<%- include("../partials/footer") %>

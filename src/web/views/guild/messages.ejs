@@ -1,0 +1,25 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<h1>Textes du bot</h1>
+<p class="subtitle">Chaque message envoyé par Nocturne est modifiable. Laisse un champ vide pour revenir au texte par défaut. Les variables entre accolades (ex : <code>{user}</code>) doivent être conservées.</p>
+
+<form method="get" class="search-form">
+  <input type="text" name="q" value="<%= q %>" placeholder="Rechercher un texte (ex : bienvenue, ticket, ban)…" />
+  <button class="btn secondary small" type="submit">Rechercher</button>
+</form>
+<p class="hint"><%= total %> texte(s)<%= total > keys.length ? " — affinez la recherche pour voir les suivants" : "" %>.</p>
+
+<form method="post" action="/dashboard/<%= guild.id %>/messages">
+  <input type="hidden" name="_csrf" value="<%= csrf %>" />
+  <input type="hidden" name="q" value="<%= q %>" />
+  <div class="card">
+    <% keys.forEach(k => { %>
+      <div class="msg-row <%= overrides[k] ? 'custom' : '' %>">
+        <label for="m-<%= k %>"><code><%= k %></code><% if (overrides[k]) { %> <span class="badge on">personnalisé</span><% } %></label>
+        <textarea id="m-<%= k %>" name="messages[<%= k %>]" rows="1" placeholder="<%= defaults[k] %>"><%= overrides[k] || "" %></textarea>
+      </div>
+    <% }) %>
+  </div>
+  <div class="form-actions sticky-actions"><button class="btn" type="submit">Enregistrer</button></div>
+</form>
+<%- include("../partials/sidebar-end") %>

@@ -1,0 +1,24 @@
+<%- include("../partials/head") %>
+<%- include("../partials/header") %>
+<div class="page" style="padding-top: 32px;">
+  <div class="row" style="gap: 14px; margin-bottom: 18px;">
+    <% if (guild.iconUrl) { %><img src="<%= guild.iconUrl %>" alt="" width="56" height="56" style="border-radius: 50%;" /><% } %>
+    <div><h1 style="margin: 0;"><%= guild.name %></h1><p class="subtitle" style="margin: 0;">Classement des niveaux</p></div>
+  </div>
+  <% if (!rows.length) { %><div class="card muted">Personne n'a encore d'XP.</div><% } %>
+  <div class="lb">
+    <% rows.forEach(r => { %>
+      <div class="lb-row <%= r.rank <= 3 ? 'top' : '' %>">
+        <span class="lb-rank">#<%= r.rank %></span>
+        <img src="<%= r.avatar %>" alt="" width="40" height="40" loading="lazy" />
+        <div class="lb-main">
+          <div class="lb-name"><%= r.name %><% if (r.prestige) { %> <span class="badge">✦ <%= r.prestige %></span><% } %></div>
+          <div class="lb-bar"><span style="width: <%= r.percent %>%"></span></div>
+          <div class="muted small"><%= r.xp.toLocaleString("fr-FR") %> XP · <%= r.messages.toLocaleString("fr-FR") %> messages · <%= Math.round(r.voice / 60) %> h en vocal</div>
+        </div>
+        <div class="lb-level"><span class="muted small">niveau</span><strong><%= r.level %></strong></div>
+      </div>
+    <% }) %>
+  </div>
+</div>
+<%- include("../partials/footer") %>

@@ -11,7 +11,7 @@
       <% toggleable.forEach(m => { %>
         <div class="module-row">
           <div>
-            <div class="name"><a href="/dashboard/<%= guild.id %>/<%= m.id %>"><%= m.name %></a></div>
+            <div class="name"><a href="<%= m.href || ('/dashboard/' + guild.id + '/' + m.id) %>"><%= m.name %></a></div>
             <div class="desc"><%= m.description %></div>
             <% if (m.commands.length) { %><div class="desc"><% m.commands.forEach(c => { %><code>/<%= c %></code> <% }) %></div><% } %>
           </div>

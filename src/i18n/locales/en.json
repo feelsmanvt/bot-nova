@@ -34,6 +34,7 @@
   "mod.dm.tempban": "You have been temporarily banned from **{server}**.",
   "mod.dm.unban": "You have been unbanned from **{server}**.",
   "mod.dm.purge": "Messages were deleted on **{server}**.",
+  "mod.dm.appeal": "Appeal this sanction",
   "mod.escalation.reason": "Automatic escalation ({points} strike points)",
   "mod.escalation.applied": "⚠️ Strike threshold reached: **{type}** applied automatically.",
   "mod.error.notMember": "This member is not in the server.",

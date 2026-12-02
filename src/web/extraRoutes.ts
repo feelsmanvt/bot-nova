@@ -1,0 +1,174 @@
+import { ChannelType, type Client, type Guild } from "discord.js";
+import express, { type Request, type Response } from "express";
+import { getGuildConfig, isModuleEnabled, moduleConfig, replaceGuildConfigSection } from "../core/guildConfig";
+import { allKeys, LOCALES, normalizeLocale } from "../i18n";
+import { modules } from "../bot/registry";
+import { summary } from "../modules/analytics";
+import { activeSanction, canAppeal, decideAppeal, listAppeals, submitAppeal, type AppealsConfig } from "../modules/appeals";
+import { leaderboard } from "../modules/levels/service";
+import { levelsConfig } from "../modules/levels/config";
+import { levelFromXp } from "../modules/levels/service";
+import { getTranscript } from "../modules/tickets";
+import { deleteWhitelabel, saveWhitelabel, updateWhitelabelProfile, whitelabelInfo } from "../modules/whitelabel";
+import { requireLogin } from "./auth";
+import { displayValue, parseFields, type GuildOptions } from "./schema";
+
+/** Salons, categories, vocaux et roles du serveur pour les formulaires generes. */
+export function guildOptions(guild: Guild): GuildOptions {
+  const sorted = [...guild.channels.cache.values()].sort((a, b) => ("rawPosition" in a && "rawPosition" in b ? a.rawPosition - b.rawPosition : 0));
+  return {
+    channels: sorted.filter((c) => c.type === ChannelType.GuildText || c.type === ChannelType.GuildAnnouncement).map((c) => ({ id: c.id, name: c.name })),
+    categories: sorted.filter((c) => c.type === ChannelType.GuildCategory).map((c) => ({ id: c.id, name: c.name })),
+    voices: sorted.filter((c) => c.type === ChannelType.GuildVoice || c.type === ChannelType.GuildStageVoice).map((c) => ({ id: c.id, name: c.name })),
+    roles: guild.roles.cache
+      .filter((r) => r.id !== guild.id && !r.managed)
+      .sort((a, b) => b.position - a.position)
+      .map((r) => ({ id: r.id, name: r.name, editable: r.editable })),
+  };
+}
+
+const guildOf = (res: Response): Guild => res.locals.discordGuild as Guild;
+
+export function registerExtraRoutes(app: express.Express, guildRouter: express.Router, client: Client): void {
+  // ---- Reglages generes depuis le schema du module ----
+  guildRouter.get("/m/:moduleId", (req: Request<{ moduleId: string }>, res) => {
+    const mod = modules.find((m) => m.id === req.params.moduleId && m.settings);
+    if (!mod?.settings) return res.status(404).render("error", { title: "Module introuvable", message: "Ce module n'a pas de réglages." });
+    const guild = guildOf(res);
+    res.render("guild/module", {
+      title: mod.settings.title,
+      active: mod.id,
+      moduleId: mod.id,
+      settings: mod.settings,
+      values: getGuildConfig(guild.id)[mod.id] ?? {},
+      opts: guildOptions(guild),
+      displayValue,
+    });
+  });
+  guildRouter.post("/m/:moduleId", (req: Request<{ moduleId: string }>, res) => {
+    const mod = modules.find((m) => m.id === req.params.moduleId && m.settings);
+    if (!mod?.settings) return res.status(404).render("error", { title: "Module introuvable", message: "Ce module n'a pas de réglages." });
+    const guild = guildOf(res);
+    const current = (getGuildConfig(guild.id)[mod.id] ?? {}) as Record<string, unknown>;
+    replaceGuildConfigSection(guild.id, mod.id, { ...current, ...parseFields(mod.settings.fields, req.body, guildOptions(guild), current) });
+    res.redirect(`/dashboard/${guild.id}/m/${mod.id}?saved=1`);
+  });
+
+  // ---- Statistiques ----
+  guildRouter.get("/analytics", (req, res) => {
+    const guild = guildOf(res);
+    const days = Math.min(90, Math.max(7, Number(req.query.jours) || 30));
+    const data = summary(guild.id, days);
+    const channelName = (id: string) => guild.channels.cache.get(id)?.name ?? id;
+    res.render("guild/analytics", { title: "Statistiques", active: "analytics-page", data, days, channelName, memberCount: guild.memberCount });
+  });
+
+  // ---- Appels recus ----
+  guildRouter.get("/appeals", (_req, res) => {
+    res.render("guild/appeals", { title: "Appels reçus", active: "appeals-list", appeals: listAppeals(guildOf(res).id) });
+  });
+  guildRouter.post("/appeals/:id", async (req: Request<{ id: string }>, res) => {
+    const guild = guildOf(res);
+    await decideAppeal(guild, Number(req.params.id), req.body.decision === "accept", req.session!.user!.id, String(req.body.note ?? "").slice(0, 1000) || null);
+    res.redirect(`/dashboard/${guild.id}/appeals?saved=1`);
+  });
+
+  // ---- Textes du bot (personnalisation de tous les messages) ----
+  guildRouter.get("/messages", (req, res) => {
+    const guild = guildOf(res);
+    const cfg = getGuildConfig(guild.id);
+    const locale = normalizeLocale(cfg.locale);
+    const q = String(req.query.q ?? "").toLowerCase();
+    const keys = allKeys().filter((k) => !q || k.toLowerCase().includes(q) || (LOCALES[locale][k] ?? "").toLowerCase().includes(q) || (cfg.messages[k] ?? "").toLowerCase().includes(q));
+    res.render("guild/messages", { title: "Textes du bot", active: "messages", keys: keys.slice(0, 300), total: keys.length, defaults: LOCALES[locale], overrides: cfg.messages, q });
+  });
+  guildRouter.post("/messages", (req, res) => {
+    const guild = guildOf(res);
+    const cfg = getGuildConfig(guild.id);
+    const known = new Set(allKeys());
+    const next = { ...cfg.messages };
+    const sent = (req.body.messages ?? {}) as Record<string, unknown>;
+    for (const [key, raw] of Object.entries(sent)) {
+      if (!known.has(key)) continue;
+      const text = String(raw ?? "").trim().slice(0, 2000);
+      if (text) next[key] = text;
+      else delete next[key];
+    }
+    replaceGuildConfigSection(guild.id, "messages", next);
+    res.redirect(`/dashboard/${guild.id}/messages?saved=1${req.body.q ? `&q=${encodeURIComponent(String(req.body.q))}` : ""}`);
+  });
+
+  // ---- White-label ----
+  guildRouter.get("/whitelabel", (req, res) => {
+    res.render("guild/whitelabel", { title: "White-label", active: "whitelabel", info: whitelabelInfo(guildOf(res).id), error: String(req.query.erreur ?? "") });
+  });
+  guildRouter.post("/whitelabel", async (req, res) => {
+    const guild = guildOf(res);
+    const error = await saveWhitelabel(guild.id, { token: String(req.body.token ?? "") || undefined, statusText: String(req.body.statusText ?? ""), enabled: req.body.enabled === "on" });
+    res.redirect(`/dashboard/${guild.id}/whitelabel?${error ? `erreur=${encodeURIComponent(error)}` : "saved=1"}`);
+  });
+  guildRouter.post("/whitelabel/profile", async (req, res) => {
+    const guild = guildOf(res);
+    const error = await updateWhitelabelProfile(guild.id, { username: String(req.body.username ?? "").trim() || undefined, avatarUrl: String(req.body.avatarUrl ?? "").trim() || undefined });
+    res.redirect(`/dashboard/${guild.id}/whitelabel?${error ? `erreur=${encodeURIComponent(error)}` : "saved=1"}`);
+  });
+  guildRouter.post("/whitelabel/delete", async (_req, res) => {
+    const guild = guildOf(res);
+    await deleteWhitelabel(guild.id);
+    res.redirect(`/dashboard/${guild.id}/whitelabel?saved=1`);
+  });
+
+  // ---- Pages publiques ----
+  app.get("/leaderboard/:guildId", (req: Request<{ guildId: string }>, res) => {
+    const guild = client.guilds.cache.get(req.params.guildId);
+    if (!guild || !isModuleEnabled(guild.id, "levels")) return res.status(404).render("error", { title: "Classement introuvable", message: "Ce serveur n'a pas de classement public." });
+    const formula = levelsConfig(guild.id).formula;
+    const rows = leaderboard(guild.id, 100).map((r, i) => {
+      const member = guild.members.cache.get(r.userId);
+      const progress = levelFromXp(r.xp, formula);
+      return {
+        rank: i + 1,
+        name: member?.displayName ?? "Membre parti",
+        avatar: member?.displayAvatarURL({ size: 64 }) ?? "/public/img/nocturne-64.png",
+        level: r.level,
+        prestige: r.prestige,
+        xp: r.xp,
+        messages: r.messages,
+        voice: r.voiceMinutes,
+        percent: Math.round((progress.current / progress.needed) * 100),
+      };
+    });
+    res.render("public/leaderboard", { title: `Classement — ${guild.name}`, guild: { name: guild.name, iconUrl: guild.iconURL({ size: 128 }) }, rows });
+  });
+
+  app.get("/transcripts/:id", (req: Request<{ id: string }>, res) => {
+    const html = getTranscript(req.params.id);
+    if (!html) return res.status(404).render("error", { title: "Transcript introuvable", message: "Ce transcript n'existe pas ou a été supprimé." });
+    res.setHeader("Content-Security-Policy", "default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'");
+    res.setHeader("X-Robots-Tag", "noindex");
+    res.type("html").send(html);
+  });
+
+  app.get("/appeal/:guildId", requireLogin, async (req: Request<{ guildId: string }>, res) => {
+    const guild = client.guilds.cache.get(req.params.guildId);
+    if (!guild || !isModuleEnabled(guild.id, "appeals")) return res.status(404).render("error", { title: "Appels indisponibles", message: "Ce serveur n'accepte pas d'appels en ligne." });
+    const user = req.session!.user!;
+    const cfg = moduleConfig<AppealsConfig>(guild.id, "appeals");
+    const sanction = await activeSanction(guild, user.id);
+    const allowed = canAppeal(guild.id, user.id, cfg.cooldownHours);
+    res.render("public/appeal", { title: "Contester une sanction", guild: { id: guild.id, name: guild.name, iconUrl: guild.iconURL({ size: 128 }) }, intro: cfg.intro, sanction, allowed, sent: req.query.envoye === "1" });
+  });
+  app.post("/appeal/:guildId", requireLogin, async (req: Request<{ guildId: string }>, res) => {
+    const guild = client.guilds.cache.get(req.params.guildId);
+    if (!guild || !isModuleEnabled(guild.id, "appeals")) return res.status(404).render("error", { title: "Appels indisponibles", message: "Ce serveur n'accepte pas d'appels en ligne." });
+    const user = req.session!.user!;
+    const sanction = await activeSanction(guild, user.id);
+    const message = String(req.body.message ?? "").trim();
+    if (!sanction || message.length < 20 || !canAppeal(guild.id, user.id, moduleConfig<AppealsConfig>(guild.id, "appeals").cooldownHours)) {
+      return res.redirect(`/appeal/${guild.id}`);
+    }
+    const avatarUrl = user.avatar ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=128` : "https://cdn.discordapp.com/embed/avatars/0.png";
+    await submitAppeal(guild, { id: user.id, username: user.username, avatarUrl }, sanction, message);
+    res.redirect(`/appeal/${guild.id}?envoye=1`);
+  });
+}

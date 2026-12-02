@@ -48,6 +48,10 @@ export interface AutomodRule {
 
 export interface GuildConfig {
   locale: string;
+  /** Textes personnalises depuis le dashboard : cle de traduction -> texte. */
+  messages: Record<string, string>;
+  /** Configuration des modules declares via registerModuleDefaults (phases 3+). */
+  [moduleId: string]: unknown;
   modules: Record<string, boolean>;
   moderation: {
     /** Points ajoutes a chaque /warn. */
@@ -108,6 +112,7 @@ const noAction = (punishment: Punishment = "none"): AutomodAction => ({ delete: 
 
 export const DEFAULT_GUILD_CONFIG: GuildConfig = {
   locale: "fr",
+  messages: {},
   modules: { moderation: true, logs: true, automod: true, antiraid: false, antinuke: false, verification: false, backups: true },
   moderation: {
     warnPoints: 1,
@@ -173,6 +178,30 @@ export function deepMerge<T>(base: T, override: unknown): T {
   return result as T;
 }
 
+const moduleDefaults: Record<string, unknown> = {};
+const moduleStates: Record<string, boolean> = {};
+
+/**
+ * Chaque module declare sa configuration par defaut (stockee sous config[id])
+ * et s'il est actif par defaut. A appeler au chargement du module.
+ */
+export function registerModuleDefaults(id: string, defaults: unknown, enabledByDefault = true): void {
+  moduleDefaults[id] = defaults;
+  moduleStates[id] = enabledByDefault;
+  cache.clear();
+}
+
+/** Configuration par defaut complete (socle + modules enregistres). */
+export function defaultGuildConfig(): GuildConfig {
+  const base = structuredClone(DEFAULT_GUILD_CONFIG);
+  return deepMerge(base, structuredClone({ ...moduleDefaults, modules: { ...moduleStates, ...base.modules } }));
+}
+
+/** Configuration typee d'un module enregistre. */
+export function moduleConfig<T>(guildId: string, id: string): T {
+  return getGuildConfig(guildId)[id] as T;
+}
+
 const cache = new Map<string, GuildConfig>();
 
 export function getGuildConfig(guildId: string): GuildConfig {
@@ -185,7 +214,7 @@ export function getGuildConfig(guildId: string): GuildConfig {
   } catch {
     stored = {};
   }
-  const merged = deepMerge(structuredClone(DEFAULT_GUILD_CONFIG), stored);
+  const merged = deepMerge(defaultGuildConfig(), stored);
   cache.set(guildId, merged);
   return merged;
 }
@@ -193,6 +222,18 @@ export function getGuildConfig(guildId: string): GuildConfig {
 /** Applique une mise a jour partielle et la persiste. */
 export function updateGuildConfig(guildId: string, patch: unknown): GuildConfig {
   const next = deepMerge(structuredClone(getGuildConfig(guildId)), patch);
+  db()
+    .prepare(
+      "INSERT INTO guild_config (guild_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(guild_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",
+    )
+    .run(guildId, JSON.stringify(next), Date.now());
+  cache.set(guildId, next);
+  return next;
+}
+
+/** Remplace entierement une section (sans fusion), ex : les textes personnalises. */
+export function replaceGuildConfigSection(guildId: string, key: string, value: unknown): GuildConfig {
+  const next = { ...structuredClone(getGuildConfig(guildId)), [key]: value } as GuildConfig;
   db()
     .prepare(
       "INSERT INTO guild_config (guild_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(guild_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",

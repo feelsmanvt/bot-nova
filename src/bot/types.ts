@@ -29,6 +29,8 @@ export interface Command {
 export interface ComponentHandler {
   prefix: string;
   module: string;
+  /** Accepte aussi les clics en message prive (l'interaction n'a alors pas de serveur : le gestionnaire le retrouve lui-meme). */
+  allowDM?: boolean;
   handle(interaction: MessageComponentInteraction<"cached"> | ModalSubmitInteraction<"cached">, ctx: CommandContext, args: string[]): Promise<unknown>;
 }
 

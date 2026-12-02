@@ -1,4 +1,5 @@
 import type { Command, ComponentHandler, EventHandler } from "./types";
+import type { ModuleSettings } from "../web/schema";
 import { coreModule } from "../modules/core";
 import { moderationModule } from "../modules/moderation";
 import { logsModule } from "../modules/logs";
@@ -7,9 +8,32 @@ import { antiraidModule } from "../modules/antiraid";
 import { antinukeModule } from "../modules/antinuke";
 import { verificationModule } from "../modules/verification";
 import { backupsModule } from "../modules/backups";
+import { rolesModule } from "../modules/roles";
+import { welcomeModule } from "../modules/welcome";
+import { suggestionsModule } from "../modules/suggestions";
+import { invitesModule } from "../modules/invites";
+import { ticketsModule } from "../modules/tickets";
+import { bumpModule } from "../modules/bump";
+import { levelsModule } from "../modules/levels";
+import { giveawaysModule } from "../modules/giveaways";
+import { questsModule } from "../modules/quests";
+import { analyticsModule } from "../modules/analytics";
+import { pollsModule } from "../modules/polls";
+import { triviaModule } from "../modules/trivia";
+import { customCommandsModule } from "../modules/customcommands";
+import { scheduledModule } from "../modules/scheduled";
+import { economyModule } from "../modules/economy";
+import { gamesModule } from "../modules/games";
+import { appealsModule } from "../modules/appeals";
+import { applicationsModule } from "../modules/applications";
 
 export interface BotModule {
   id: string;
+  /** Nom et description affiches sur le dashboard. */
+  name?: string;
+  description?: string;
+  /** Reglages generes automatiquement sur le dashboard (config[id]). */
+  settings?: ModuleSettings;
   /** Peut etre desactive depuis le dashboard (le module "core" ne l'est jamais). */
   toggleable: boolean;
   commands: Command[];
@@ -18,6 +42,14 @@ export interface BotModule {
   /** Appele une fois au demarrage (enregistrement des taches planifiees...). */
   setup?: () => void;
 }
+
+/** Groupes du menu du dashboard : ordre d'affichage. */
+export const MODULE_GROUPS: { title: string; ids: string[] }[] = [
+  { title: "Modération & sécurité", ids: ["moderation", "logs", "automod", "antiraid", "antinuke", "verification", "backups", "appeals"] },
+  { title: "Rôles & accueil", ids: ["roles", "welcome", "invites", "suggestions", "tickets", "applications"] },
+  { title: "Communauté", ids: ["levels", "bump", "giveaways", "quests", "polls", "trivia", "customcommands", "scheduled", "analytics"] },
+  { title: "Économie & jeux", ids: ["economy", "games"] },
+];
 
 /** Ordre = ordre d'affichage sur le dashboard. Ajouter ici chaque nouveau module. */
 export const modules: BotModule[] = [
@@ -29,6 +61,24 @@ export const modules: BotModule[] = [
   antinukeModule,
   verificationModule,
   backupsModule,
+  appealsModule,
+  rolesModule,
+  welcomeModule,
+  invitesModule,
+  suggestionsModule,
+  ticketsModule,
+  applicationsModule,
+  levelsModule,
+  bumpModule,
+  giveawaysModule,
+  questsModule,
+  pollsModule,
+  triviaModule,
+  customCommandsModule,
+  scheduledModule,
+  analyticsModule,
+  economyModule,
+  gamesModule,
 ];
 
 export const commands = new Map<string, Command>();
