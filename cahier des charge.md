@@ -194,11 +194,3 @@ graph TD
 - [ ] **Étape 4** : Économie, Collection/Gacha local, Mini-jeux, Audio (Lavalink auto-hébergé).
 - [ ] **Étape 5** : Déploiement du Dashboard Web complet sur `nocturne.velox-panel.org` et intégration du système White-Label.
 
-
-
-
-Publier tout sa sur le github a chaque modification cree une branche des pull request etc faire les test et faire une demande de commit ne jamais les mettre dans main je les accepterais moi meme et ne mais jamais de co auteur ou truc fait par IA mais uniquement feelsmanvt (connecte au git) 
- https://github.com/feelsmanvt/bot-nocturne.git
- ajouter au fichier C:\Users\LocalAdmin\Documents\lancer-tous.bat le lancement automatique avec la vérification des dépendance et mise ajour automatique en cas de besoin
- c'est un bot prive personnalise pour un serveur
- utilise la DA de C:\Users\LocalAdmin\Documents\bot_moderation pour le site
