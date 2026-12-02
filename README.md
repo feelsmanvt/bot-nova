@@ -10,7 +10,7 @@ Le cahier des charges complet est dans [`cahier des charge.md`](cahier%20des%20c
 1. **Developer Portal** (https://discord.com/developers/applications) :
    - Bot → activer les 3 *Privileged Gateway Intents* (Presence, Server Members, Message Content).
    - OAuth2 → Redirects → ajouter `https://nocturne.velox-panel.org/api/auth/callback/discord`.
-2. Copier `.env.example` en `.env` et remplir `DISCORD_TOKEN`, `CLIENT_ID`, `CLIENT_SECRET`, `DEV_GUILD_ID`, `OWNER_IDS` et `SESSION_SECRET` (32 caractères minimum).
+2. Copier `.env.example` en `.env` et remplir `DISCORD_TOKEN`, `CLIENT_ID`, `CLIENT_SECRET`, `DEV_GUILD_ID`, `OWNER_IDS` et `SESSION_SECRET` (32 caractères minimum). Optionnel : `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` pour la vérification web.
 3. Tunnel Cloudflare dédié (une seule fois) : `powershell -ExecutionPolicy Bypass -File cloudflare\setup-tunnel.ps1`
    (crée le tunnel `nocturne` et la route DNS `nocturne.velox-panel.org → localhost:3050`). `start-tunnel.bat` le lance aussi automatiquement s'il manque.
 4. Lancer `start-nocturne.bat` (ou `lancer-tous.bat`, qui démarre le bot et son tunnel).
@@ -50,7 +50,8 @@ Ajouter un module : créer `src/modules/<id>/index.ts` qui exporte un `BotModule
 - [x] **Phase 1 — Socle** : handlers, SQLite, config par serveur, tâches planifiées persistantes, i18n FR/EN/ES, dashboard OAuth2, tunnel dédié, lancement auto.
 - [x] **Modération** : `/ban` `/tempban` `/unban` `/kick` `/mute` `/tempmute` `/unmute` `/warn` `/purge` (filtres membre / bots / liens / embeds / fichiers) `/casier` `/pardon`, strikes avec escalade automatique configurable.
 - [x] **Logs** : messages, membres, vocal, modération et serveur, un salon par catégorie, salons ignorés.
-- [ ] AutoMod, anti-raid, anti-nuke, vérification (bouton, captcha, web + Turnstile), sauvegardes / templates
+- [x] **Phase 2 — Sécurité** : AutoMod (spam, mentions, invitations, liens, mots interdits, majuscules + moteur de règles ET/OU), anti-raid (lockdown / quarantaine, `/lockdown`), anti-nuke (journal d'audit), vérification (bouton, captcha image local, page web + Cloudflare Turnstile), sauvegardes et templates (`/backup`).
+- [x] Logs de sanctions en carte : PP du membre sanctionné, durée, raison, statut du MP, dossier et modérateur.
 - [ ] Tickets + transcripts web, appels de sanction, candidatures
 - [ ] Rôles (reaction roles, autoroles, persistants), bienvenue en image, suggestions, invite tracking
 - [ ] Bump Disboard, XP / niveaux / prestige, giveaways, quêtes, analytique, sondages, quiz, commandes perso, messages programmés

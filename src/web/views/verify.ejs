@@ -1,0 +1,26 @@
+<%- include("partials/head") %>
+<div class="error-page verify-page">
+  <% if (guild.iconUrl) { %><img src="<%= guild.iconUrl %>" alt="" style="filter: none;" /><% } else { %><img src="/public/img/nocturne-256.png" alt="" /><% } %>
+  <h1><%= guild.name %></h1>
+  <% if (done === "ok" || done === "already") { %>
+    <p class="muted"><%= done === "ok" ? "Vérification réussie : tu as maintenant accès au serveur. Tu peux fermer cette page." : "Tu es déjà vérifié sur ce serveur." %></p>
+  <% } else if (done === "notMember") { %>
+    <p class="muted">Tu n'es plus sur ce serveur. Rejoins-le puis recommence.</p>
+  <% } else if (done === "misconfigured") { %>
+    <p class="muted">La vérification n'est pas configurée sur ce serveur. Préviens le staff.</p>
+  <% } else { %>
+    <p class="muted">Confirme que tu es humain pour accéder au serveur.</p>
+    <% if (done === "captcha") { %><p style="color: var(--danger);">La vérification anti-robot a échoué, réessaie.</p><% } %>
+    <form method="post" action="">
+      <input type="hidden" name="_csrf" value="<%= csrf %>" />
+      <input type="hidden" name="t" value="<%= token %>" />
+      <% if (siteKey) { %>
+        <div class="cf-turnstile" data-sitekey="<%= siteKey %>" data-theme="dark" style="display: flex; justify-content: center; margin: 18px 0;"></div>
+        <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+      <% } %>
+      <button class="btn" type="submit">Me vérifier</button>
+    </form>
+  <% } %>
+</div>
+</body>
+</html>

@@ -23,6 +23,11 @@ export const config = {
     redirectUri: process.env.OAUTH_REDIRECT_URI || `${PANEL_URL}/api/auth/callback/discord`,
     sessionSecret: process.env.SESSION_SECRET || "",
   },
+  /** Cloudflare Turnstile pour la verification web (optionnel : sans cles, simple bouton). */
+  turnstile: {
+    siteKey: process.env.TURNSTILE_SITE_KEY ?? "",
+    secretKey: process.env.TURNSTILE_SECRET_KEY ?? "",
+  },
   databasePath: path.resolve(process.env.DATABASE_PATH || "./data/nocturne.sqlite"),
 };
 

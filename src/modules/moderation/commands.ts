@@ -43,7 +43,7 @@ function reasonOf(interaction: Interaction): string | null {
   return interaction.options.getString("raison")?.slice(0, 500) ?? null;
 }
 
-const memberOpt = (b: SlashCommandOptionsOnlyBuilder) => b.addUserOption((o) => o.setName("membre").setDescription("Membre visÃ©").setRequired(true));
+const memberOpt = (b: SlashCommandOptionsOnlyBuilder) => b.addUserOption((o) => o.setName("membre").setDescription("Membre visé").setRequired(true));
 const reasonOpt = (b: SlashCommandOptionsOnlyBuilder) => b.addStringOption((o) => o.setName("raison").setDescription("Raison").setMaxLength(500));
 
 const ban: Command = {
@@ -51,9 +51,9 @@ const ban: Command = {
   data: reasonOpt(
     new SlashCommandBuilder()
       .setName("ban")
-      .setDescription("Bannir un utilisateur (dÃ©finitivement)")
+      .setDescription("Bannir un utilisateur (définitivement)")
       .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
-      .addUserOption((o) => o.setName("membre").setDescription("Utilisateur visÃ©").setRequired(true))
+      .addUserOption((o) => o.setName("membre").setDescription("Utilisateur visé").setRequired(true))
       .addIntegerOption((o) => o.setName("supprimer_messages").setDescription("Supprimer ses messages des X derniers jours").setMinValue(0).setMaxValue(7)),
   ),
   async execute(interaction, ctx) {
@@ -69,7 +69,7 @@ const tempban: Command = {
   module: "moderation",
   data: reasonOpt(
     memberOpt(new SlashCommandBuilder().setName("tempban").setDescription("Bannir temporairement").setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)).addStringOption(
-      (o) => o.setName("duree").setDescription("DurÃ©e (ex: 1h, 3j, 1w)").setRequired(true),
+      (o) => o.setName("duree").setDescription("Durée (ex: 1h, 3j, 1w)").setRequired(true),
     ),
   ),
   async execute(interaction, ctx) {
@@ -87,7 +87,7 @@ const unban: Command = {
   data: reasonOpt(
     new SlashCommandBuilder()
       .setName("unban")
-      .setDescription("DÃ©bannir un utilisateur")
+      .setDescription("Débannir un utilisateur")
       .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
       .addStringOption((o) => o.setName("id").setDescription("ID de l'utilisateur").setRequired(true)),
   ),
@@ -120,7 +120,7 @@ function muteCommand(name: "mute" | "tempmute", durationRequired: boolean): Comm
           .setName(name)
           .setDescription(durationRequired ? "Rendre muet temporairement (timeout)" : "Rendre muet (timeout natif, 28 jours max)")
           .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers),
-      ).addStringOption((o) => o.setName("duree").setDescription("DurÃ©e (ex: 10m, 2h, 7j)").setRequired(durationRequired)),
+      ).addStringOption((o) => o.setName("duree").setDescription("Durée (ex: 10m, 2h, 7j)").setRequired(durationRequired)),
     ),
     async execute(interaction, ctx) {
       const raw = interaction.options.getString("duree");
@@ -152,7 +152,7 @@ const warn: Command = {
   module: "moderation",
   data: reasonOpt(
     memberOpt(new SlashCommandBuilder().setName("warn").setDescription("Avertir un membre").setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)),
-  ).addIntegerOption((o) => o.setName("points").setDescription("Points de strike (par dÃ©faut : barÃ¨me du serveur)").setMinValue(0).setMaxValue(20)),
+  ).addIntegerOption((o) => o.setName("points").setDescription("Points de strike (par défaut : barème du serveur)").setMinValue(0).setMaxValue(20)),
   async execute(interaction, ctx) {
     const member = await targetMember(interaction, ctx);
     if (!member) return;
@@ -190,7 +190,7 @@ const purge: Command = {
     .setName("purge")
     .setDescription("Supprimer des messages en masse")
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
-    .addIntegerOption((o) => o.setName("nombre").setDescription("Nombre de messages Ã  analyser (1-100)").setRequired(true).setMinValue(1).setMaxValue(100))
+    .addIntegerOption((o) => o.setName("nombre").setDescription("Nombre de messages à analyser (1-100)").setRequired(true).setMinValue(1).setMaxValue(100))
     .addUserOption((o) => o.setName("membre").setDescription("Uniquement les messages de ce membre"))
     .addStringOption((o) =>
       o
@@ -200,7 +200,7 @@ const purge: Command = {
           { name: "Bots", value: "bots" },
           { name: "Liens", value: "liens" },
           { name: "Embeds", value: "embeds" },
-          { name: "PiÃ¨ces jointes", value: "fichiers" },
+          { name: "Pièces jointes", value: "fichiers" },
         ),
     ),
   async execute(interaction, ctx) {
@@ -237,7 +237,7 @@ const casier: Command = {
     const points = activeStrikePoints(interaction.guildId, user.id, ctx.config.moderation.strikeExpiryDays);
     const lines = cases.map(
       (c) =>
-        `${c.active ? "" : "~~"}\`#${c.caseNumber}\` **${ctx.t(`mod.type.${c.type}`)}** <t:${Math.floor(c.createdAt / 1000)}:d> â€” ${c.reason ?? ctx.t("mod.noReason")}${c.active ? "" : "~~"}`,
+        `${c.active ? "" : "~~"}\`#${c.caseNumber}\` **${ctx.t(`mod.type.${c.type}`)}** <t:${Math.floor(c.createdAt / 1000)}:d> — ${c.reason ?? ctx.t("mod.noReason")}${c.active ? "" : "~~"}`,
     );
     await interaction.reply({
       embeds: [
@@ -256,9 +256,9 @@ const pardon: Command = {
   module: "moderation",
   data: new SlashCommandBuilder()
     .setName("pardon")
-    .setDescription("Annuler une sanction (retirÃ©e du calcul des strikes)")
+    .setDescription("Annuler une sanction (retirée du calcul des strikes)")
     .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
-    .addIntegerOption((o) => o.setName("dossier").setDescription("NumÃ©ro du dossier").setRequired(true).setMinValue(1)),
+    .addIntegerOption((o) => o.setName("dossier").setDescription("Numéro du dossier").setRequired(true).setMinValue(1)),
   async execute(interaction, ctx) {
     const number = interaction.options.getInteger("dossier", true);
     const c = getCase(interaction.guildId, number);

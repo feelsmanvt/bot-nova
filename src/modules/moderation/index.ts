@@ -1,9 +1,9 @@
 import { registerTaskHandler } from "../../core/scheduler";
 import { getClient } from "../../bot/clientRef";
-import { contextFor } from "../../bot/interactions";
+import { contextFor } from "../../bot/context";
 import type { BotModule } from "../../bot/registry";
-import { sendLog } from "../logs/send";
-import { caseEmbed, UNBAN_TASK } from "./actions";
+import { sendLogCard } from "../logs/send";
+import { caseCard, UNBAN_TASK } from "./actions";
 import { moderationCommands } from "./commands";
 import { createCase } from "./service";
 
@@ -25,7 +25,7 @@ export const moderationModule: BotModule = {
       const reason = ctx.t("mod.tempban.expired", { number: String(task.payload.caseNumber ?? "?") });
       await guild.members.unban(userId, reason);
       const c = createCase({ guildId: guild.id, type: "unban", userId, moderatorId: client.user!.id, reason });
-      await sendLog(guild, "moderation", caseEmbed(c, ban.user, ctx));
+      await sendLogCard(guild, "moderation", caseCard(c, ban.user, ctx, null));
     });
   },
 };

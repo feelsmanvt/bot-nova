@@ -1,0 +1,41 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<h1>Sauvegardes</h1>
+<p class="subtitle">Rôles, salons, permissions et paramètres. Chaque code sert aussi de template : <code>/backup charger</code> l'applique sur n'importe quel serveur où se trouve Nocturne (propriétaire du serveur uniquement).</p>
+
+<% if (created) { %><div class="notice">Sauvegarde créée : <code><%= created %></code></div><% } %>
+
+<div class="card">
+  <div class="row" style="justify-content: space-between;">
+    <h2 style="margin: 0;">Sauvegardes de ce serveur</h2>
+    <form method="post" action="/dashboard/<%= guild.id %>/backups">
+      <input type="hidden" name="_csrf" value="<%= csrf %>" />
+      <button class="btn small" type="submit">Créer une sauvegarde</button>
+    </form>
+  </div>
+  <% if (backups.length === 0) { %>
+    <p class="muted">Aucune sauvegarde pour l'instant.</p>
+  <% } else { %>
+    <table style="margin-top: 12px;">
+      <thead><tr><th>Code</th><th>Date</th><th>Contenu</th><th>Auteur</th><th></th></tr></thead>
+      <tbody>
+        <% backups.forEach(b => { %>
+          <tr>
+            <td><code><%= b.code %></code></td>
+            <td class="num"><%= new Date(b.createdAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) %></td>
+            <td><%= b.roles %> rôles, <%= b.channels %> salons</td>
+            <td><code><%= b.createdBy %></code></td>
+            <td>
+              <form method="post" action="/dashboard/<%= guild.id %>/backups/<%= b.code %>/delete" onsubmit="return confirm('Supprimer la sauvegarde <%= b.code %> ?');">
+                <input type="hidden" name="_csrf" value="<%= csrf %>" />
+                <button class="btn small danger" type="submit">Supprimer</button>
+              </form>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  <% } %>
+</div>
+<p class="hint">La restauration se lance depuis Discord avec <code>/backup charger</code> et une confirmation, pour éviter toute erreur de clic.</p>
+<%- include("../partials/sidebar-end") %>

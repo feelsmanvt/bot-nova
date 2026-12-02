@@ -2,7 +2,7 @@ import { AuditLogEvent, type Guild, type GuildMember, type PartialGuildMember } 
 import { formatDuration } from "../../core/duration";
 import { getGuildConfig } from "../../core/guildConfig";
 import { COLORS, embed } from "../../bot/embeds";
-import { contextFor } from "../../bot/interactions";
+import { contextFor } from "../../bot/context";
 import type { BotModule } from "../../bot/registry";
 import { defineEvent } from "../../bot/types";
 import { sendLog } from "./send";

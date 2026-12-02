@@ -1,0 +1,39 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<% const v = config.verification; %>
+<h1>Vérification</h1>
+<p class="subtitle">Les nouveaux membres doivent se vérifier pour obtenir le rôle d'accès. Publie le panneau avec <code>/verification panneau</code>.</p>
+
+<form method="post" action="/dashboard/<%= guild.id %>/verification">
+  <input type="hidden" name="_csrf" value="<%= csrf %>" />
+  <div class="card">
+    <h2>Méthode</h2>
+    <% [["button", "Bouton", "Un clic suffit. Bloque les bots simples."], ["captcha", "Captcha image", "Code à recopier, image générée localement par Nocturne."], ["web", "Page web", "Page sur nocturne.velox-panel.org avec Cloudflare Turnstile."]].forEach(([value, label, hint]) => { %>
+      <label class="inline"><input type="radio" name="mode" value="<%= value %>" <%= v.mode === value ? "checked" : "" %> /> <strong><%= label %></strong> <span class="muted small">— <%= hint %></span></label>
+    <% }) %>
+    <% if (v.mode === "web" && !turnstile) { %><p class="hint">⚠️ Clés Turnstile absentes du .env : la page web affiche un simple bouton.</p><% } %>
+  </div>
+  <div class="card">
+    <h2>Rôles et salon</h2>
+    <label for="verified">Rôle donné après vérification</label>
+    <select id="verified" name="verifiedRoleId">
+      <option value="">— Choisir —</option>
+      <% roles.forEach(r => { %><option value="<%= r.id %>" <%= v.verifiedRoleId === r.id ? "selected" : "" %> <%= r.editable ? "" : "disabled" %>>@<%= r.name %><%= r.editable ? "" : " (au-dessus de Nocturne)" %></option><% }) %>
+    </select>
+    <label for="unverified">Rôle « non vérifié » donné à l'arrivée et retiré après (optionnel)</label>
+    <select id="unverified" name="unverifiedRoleId">
+      <option value="">— Aucun —</option>
+      <% roles.forEach(r => { %><option value="<%= r.id %>" <%= v.unverifiedRoleId === r.id ? "selected" : "" %> <%= r.editable ? "" : "disabled" %>>@<%= r.name %></option><% }) %>
+    </select>
+    <label for="vchannel">Salon du panneau</label>
+    <select id="vchannel" name="channelId">
+      <option value="">— Salon où la commande est lancée —</option>
+      <% channels.forEach(ch => { %><option value="<%= ch.id %>" <%= v.channelId === ch.id ? "selected" : "" %>>#<%= ch.name %></option><% }) %>
+    </select>
+    <label for="kick">Expulser les non vérifiés après (minutes)</label>
+    <input id="kick" type="number" min="0" max="10080" name="kickAfterMinutes" value="<%= v.kickAfterMinutes %>" />
+    <p class="hint">0 = jamais.</p>
+  </div>
+  <div class="form-actions"><button class="btn" type="submit">Enregistrer</button></div>
+</form>
+<%- include("../partials/sidebar-end") %>

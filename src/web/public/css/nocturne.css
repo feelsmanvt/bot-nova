@@ -228,3 +228,21 @@ footer.site-footer { text-align: center; color: var(--text-muted); font-size: 13
   .main { padding: 24px 18px 60px; }
   .escalation-row { grid-template-columns: 1fr 1fr; }
 }
+
+/* ---- Phase 2 : securite ---- */
+input.short { width: 76px; max-width: 76px; }
+textarea { max-width: 560px; resize: vertical; }
+.action-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+.action-row label.inline { margin: 0; }
+.action-row select { width: auto; }
+.filter-block { border-bottom: 1px solid var(--border); }
+.filter-block .module-row { border-bottom: 0; }
+.filter-options { padding: 0 6px 14px; }
+.filter-options .row { gap: 8px; }
+.rule-card { border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; margin-bottom: 12px; background: var(--bg); }
+.rule-card .row > input[type="text"] { flex: 1; min-width: 180px; }
+.rule-card .row > select { width: auto; }
+.cond-row { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); gap: 8px; margin-top: 8px; }
+.cond-row input, .cond-row select { max-width: none; }
+label.inline + label.inline { margin-top: 6px; }
+.verify-page form { margin-top: 10px; }

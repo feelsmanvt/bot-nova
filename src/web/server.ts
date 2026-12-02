@@ -11,12 +11,47 @@ import { LOCALE_NAMES } from "../i18n";
 import { modules } from "../bot/registry";
 import { listCases } from "../modules/moderation/service";
 import { authorizeUrl, canManageGuild, exchangeCode, inviteUrl, randomToken, requireLogin, verifyCsrf } from "./auth";
-import { parseLogs, parseModeration, parseModules } from "./forms";
+import { conditionValue, parseAntinuke, parseAntiraid, parseAutomod, parseLogs, parseModeration, parseModules, parseVerification } from "./forms";
+import { getRaidState } from "../modules/antiraid/lockdown";
+import { deleteBackup, getBackup, listBackups, saveBackup } from "../modules/backups/snapshot";
+import { grantVerification } from "../modules/verification";
+import { readVerifyToken } from "../modules/verification/token";
 
 const MODULE_INFO: Record<string, { name: string; description: string }> = {
-  moderation: { name: "ModÃ©ration", description: "Sanctions, strikes et escalade automatique, purge, casier." },
-  logs: { name: "Logs", description: "Messages, membres, vocal, modÃ©ration et serveur dans des salons sÃ©parÃ©s." },
+  moderation: { name: "Modération", description: "Sanctions, strikes et escalade automatique, purge, casier." },
+  logs: { name: "Logs", description: "Messages, membres, vocal, modération et serveur dans des salons séparés." },
 };
+
+Object.assign(MODULE_INFO, {
+  automod: { name: "AutoMod", description: "Spam, mentions, invitations, liens, mots interdits, majuscules et règles personnalisées." },
+  antiraid: { name: "Anti-raid", description: "Détecte les vagues d'arrivées et verrouille le serveur ou met les arrivants en quarantaine." },
+  antinuke: { name: "Anti-nuke", description: "Neutralise un compte qui supprime salons ou rôles en masse." },
+  verification: { name: "Vérification", description: "Bouton, captcha image ou page web avec Cloudflare Turnstile." },
+  backups: { name: "Sauvegardes", description: "Snapshots du serveur et templates partageables par code." },
+});
+
+function roleList(guild: Guild) {
+  return guild.roles.cache
+    .filter((r) => r.id !== guild.id && !r.managed)
+    .sort((a, b) => b.position - a.position)
+    .map((r) => ({ id: r.id, name: r.name, editable: r.editable }));
+}
+
+const ids = (guild: Guild) => ({
+  channels: new Set(guild.channels.cache.map((c) => c.id)),
+  roles: new Set(guild.roles.cache.filter((r) => r.id !== guild.id).map((r) => r.id)),
+});
+
+/** Verifie le jeton Cloudflare Turnstile (toujours valide si aucune cle n'est configuree). */
+async function checkTurnstile(token: string, ip: string | undefined): Promise<boolean> {
+  if (!config.turnstile.secretKey) return true;
+  const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+    method: "POST",
+    body: new URLSearchParams({ secret: config.turnstile.secretKey, response: token, ...(ip ? { remoteip: ip } : {}) }),
+  }).catch(() => null);
+  const data = (await res?.json().catch(() => null)) as { success?: boolean } | null;
+  return data?.success === true;
+}
 
 function guildIcon(g: { id: string; icon: string | null }): string | null {
   return g.icon ? `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png?size=96` : null;
@@ -75,7 +110,7 @@ export function createApp(client: Client): express.Express {
   app.get("/api/auth/callback/discord", async (req, res) => {
     const { code, state } = req.query;
     if (typeof code !== "string" || typeof state !== "string" || state !== req.session?.oauthState) {
-      return res.status(400).render("error", { title: "Connexion impossible", message: "La connexion Discord a Ã©chouÃ© ou a expirÃ©. RÃ©essaie." });
+      return res.status(400).render("error", { title: "Connexion impossible", message: "La connexion Discord a échoué ou a expiré. Réessaie." });
     }
     try {
       const { user, guilds } = await exchangeCode(code);
@@ -87,7 +122,7 @@ export function createApp(client: Client): express.Express {
       res.redirect(returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//") ? returnTo : "/dashboard");
     } catch (err) {
       logger.warn("OAuth2 :", (err as Error).message);
-      res.status(502).render("error", { title: "Connexion impossible", message: "Discord n'a pas rÃ©pondu correctement. RÃ©essaie dans un instant." });
+      res.status(502).render("error", { title: "Connexion impossible", message: "Discord n'a pas répondu correctement. Réessaie dans un instant." });
     }
   });
   app.get("/logout", (req, res) => {
@@ -107,7 +142,7 @@ export function createApp(client: Client): express.Express {
     const guild = client.guilds.cache.get(req.params.guildId);
     if (!guild) return res.status(404).render("error", { title: "Serveur introuvable", message: "Nocturne n'est pas sur ce serveur." });
     if (!(await canManageGuild(client, req.session!.user!.id, guild.id))) {
-      return res.status(403).render("error", { title: "AccÃ¨s refusÃ©", message: "Il faut la permission Â« GÃ©rer le serveur Â» pour configurer Nocturne ici." });
+      return res.status(403).render("error", { title: "Accès refusé", message: "Il faut la permission « Gérer le serveur » pour configurer Nocturne ici." });
     }
     res.locals.guild = { id: guild.id, name: guild.name, iconUrl: guild.iconURL({ size: 96 }) };
     res.locals.config = getGuildConfig(guild.id);
@@ -133,7 +168,7 @@ export function createApp(client: Client): express.Express {
 
   guildRouter.get("/moderation", (req, res) => {
     const cases = listCases(g(req, res).id, undefined, 30);
-    res.render("guild/moderation", { title: "ModÃ©ration", active: "moderation", cases, formatDuration });
+    res.render("guild/moderation", { title: "Modération", active: "moderation", cases, formatDuration });
   });
   guildRouter.post("/moderation", (req, res) => {
     const guild = g(req, res);
@@ -151,7 +186,93 @@ export function createApp(client: Client): express.Express {
     res.redirect(`/dashboard/${guild.id}/logs?saved=1`);
   });
 
+  // ---- AutoMod ----
+  guildRouter.get("/automod", (req, res) => {
+    const guild = g(req, res);
+    res.render("guild/automod", { title: "AutoMod", active: "automod", channels: textChannels(guild), roles: roleList(guild), conditionValue, formatDuration });
+  });
+  guildRouter.post("/automod", (req, res) => {
+    const guild = g(req, res);
+    const valid = ids(guild);
+    updateGuildConfig(guild.id, { automod: parseAutomod(req.body, valid.channels, valid.roles, getGuildConfig(guild.id).automod) });
+    res.redirect(`/dashboard/${guild.id}/automod?saved=1`);
+  });
+
+  // ---- Anti-raid / anti-nuke ----
+  guildRouter.get("/antiraid", (req, res) => {
+    const guild = g(req, res);
+    res.render("guild/antiraid", { title: "Anti-raid", active: "antiraid", channels: textChannels(guild), roles: roleList(guild), raid: getRaidState(guild.id) });
+  });
+  guildRouter.post("/antiraid", (req, res) => {
+    const guild = g(req, res);
+    const valid = ids(guild);
+    updateGuildConfig(guild.id, { antiraid: parseAntiraid(req.body, valid.channels, valid.roles, getGuildConfig(guild.id).antiraid) });
+    res.redirect(`/dashboard/${guild.id}/antiraid?saved=1`);
+  });
+  guildRouter.get("/antinuke", (req, res) => {
+    res.render("guild/antinuke", { title: "Anti-nuke", active: "antinuke" });
+  });
+  guildRouter.post("/antinuke", (req, res) => {
+    const guild = g(req, res);
+    updateGuildConfig(guild.id, { antinuke: parseAntinuke(req.body, getGuildConfig(guild.id).antinuke) });
+    res.redirect(`/dashboard/${guild.id}/antinuke?saved=1`);
+  });
+
+  // ---- Verification ----
+  guildRouter.get("/verification", (req, res) => {
+    const guild = g(req, res);
+    res.render("guild/verification", { title: "Vérification", active: "verification", channels: textChannels(guild), roles: roleList(guild), turnstile: !!config.turnstile.siteKey });
+  });
+  guildRouter.post("/verification", (req, res) => {
+    const guild = g(req, res);
+    const valid = ids(guild);
+    updateGuildConfig(guild.id, { verification: parseVerification(req.body, valid.channels, valid.roles, getGuildConfig(guild.id).verification) });
+    res.redirect(`/dashboard/${guild.id}/verification?saved=1`);
+  });
+
+  // ---- Sauvegardes ----
+  guildRouter.get("/backups", (req, res) => {
+    res.render("guild/backups", { title: "Sauvegardes", active: "backups", backups: listBackups(g(req, res).id), created: String(req.query.created ?? "") });
+  });
+  guildRouter.post("/backups", (req, res) => {
+    const guild = g(req, res);
+    const info = saveBackup(guild, req.session!.user!.id);
+    res.redirect(`/dashboard/${guild.id}/backups?created=${info.code}`);
+  });
+  guildRouter.post("/backups/:code/delete", (req, res) => {
+    const guild = g(req, res);
+    const backup = getBackup(String(req.params.code));
+    if (backup && backup.info.guildId === guild.id) deleteBackup(backup.info.code);
+    res.redirect(`/dashboard/${guild.id}/backups?saved=1`);
+  });
+
   app.use("/dashboard/:guildId", requireLogin, guildRouter);
+
+  // ---- Verification web (lien personnel signe, sans connexion) ----
+  app.get("/verify/:guildId", (req, res) => {
+    const token = String(req.query.t ?? "");
+    const data = readVerifyToken(token);
+    const guild = client.guilds.cache.get(req.params.guildId);
+    if (!data || !guild || data.guildId !== guild.id) {
+      return res.status(400).render("error", { title: "Lien invalide", message: "Ce lien de vérification a expiré ou n'est pas valide. Reclique sur « Me vérifier » dans Discord." });
+    }
+    res.render("verify", { title: "Vérification", guild: { name: guild.name, iconUrl: guild.iconURL({ size: 128 }) }, token, siteKey: config.turnstile.siteKey, done: null });
+  });
+  app.post("/verify/:guildId", async (req, res) => {
+    const token = String(req.body.t ?? "");
+    const data = readVerifyToken(token);
+    const guild = client.guilds.cache.get(req.params.guildId);
+    if (!data || !guild || data.guildId !== guild.id) {
+      return res.status(400).render("error", { title: "Lien invalide", message: "Ce lien de vérification a expiré ou n'est pas valide." });
+    }
+    const view = { title: "Vérification", guild: { name: guild.name, iconUrl: guild.iconURL({ size: 128 }) }, token, siteKey: config.turnstile.siteKey };
+    const ip = (req.headers["cf-connecting-ip"] as string | undefined) ?? req.ip;
+    if (!(await checkTurnstile(String(req.body["cf-turnstile-response"] ?? ""), ip))) {
+      return res.status(400).render("verify", { ...view, done: "captcha" });
+    }
+    const result = await grantVerification(guild, data.userId);
+    res.render("verify", { ...view, done: result });
+  });
 
   app.use((_req, res) => res.status(404).render("error", { title: "Page introuvable", message: "Cette page s'est perdue dans la nuit." }));
   app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {

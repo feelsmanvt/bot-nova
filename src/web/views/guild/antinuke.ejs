@@ -1,0 +1,30 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<% const an = config.antinuke; %>
+<h1>Anti-nuke</h1>
+<p class="subtitle">Surveille le journal d'audit : un compte qui supprime salons ou rôles, bannit, expulse ou crée des webhooks en masse est neutralisé immédiatement. Le propriétaire du serveur n'est jamais visé.</p>
+
+<form method="post" action="/dashboard/<%= guild.id %>/antinuke">
+  <input type="hidden" name="_csrf" value="<%= csrf %>" />
+  <div class="card">
+    <h2>Seuil</h2>
+    <div class="row"><span class="muted small">Réagir au-delà de</span><input class="short" type="number" min="1" max="50" name="threshold" value="<%= an.threshold %>" /><span class="muted small">actions destructrices en</span><input class="short" type="number" min="3" max="300" name="windowSeconds" value="<%= an.windowSeconds %>" /><span class="muted small">secondes</span></div>
+  </div>
+  <div class="card">
+    <h2>Réponse</h2>
+    <label for="punishment">Sanction de l'auteur</label>
+    <select id="punishment" name="punishment">
+      <option value="strip" <%= an.punishment === "strip" ? "selected" : "" %>>Retirer tous ses rôles (recommandé)</option>
+      <option value="kick" <%= an.punishment === "kick" ? "selected" : "" %>>Expulsion</option>
+      <option value="ban" <%= an.punishment === "ban" ? "selected" : "" %>>Bannissement</option>
+    </select>
+    <p class="hint">Les webhooks créés par l'auteur pendant l'attaque sont supprimés. Le propriétaire reçoit une alerte en MP. Nocturne ne peut agir que sur les membres dont le rôle est sous le sien.</p>
+  </div>
+  <div class="card">
+    <h2>Liste blanche</h2>
+    <label for="whitelist">IDs d'utilisateurs ou de bots jamais visés (un par ligne)</label>
+    <textarea id="whitelist" name="whitelist" rows="4"><%= an.whitelist.join("\n") %></textarea>
+  </div>
+  <div class="form-actions"><button class="btn" type="submit">Enregistrer</button></div>
+</form>
+<%- include("../partials/sidebar-end") %>

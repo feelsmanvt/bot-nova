@@ -1,0 +1,109 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<%
+  const am = config.automod;
+  const CONDITIONS = [
+    ["", "—"],
+    ["accountAgeBelow", "Compte créé il y a moins de (jours)"],
+    ["memberAgeBelow", "Arrivé sur le serveur il y a moins de (jours)"],
+    ["containsLink", "Contient un lien"],
+    ["containsInvite", "Contient une invitation Discord"],
+    ["regex", "Correspond à la regex"],
+    ["containsWord", "Contient un de ces mots (virgules)"],
+    ["hasAttachment", "Contient une pièce jointe"],
+    ["mentionsAtLeast", "Mentionne au moins (nombre)"],
+    ["lengthAbove", "Plus long que (caractères)"],
+    ["hasRole", "A le rôle (ID)"],
+    ["lacksRole", "N'a pas le rôle (ID)"],
+  ];
+  const rules = [...am.rules, { id: "", name: "", enabled: true, match: "all", conditions: [], action: { delete: true, punishment: "warn", durationMs: 600000 } }];
+  const filters = [
+    ["spam", "Anti-spam", "Trop de messages en peu de temps."],
+    ["mentions", "Mentions de masse", "Trop de mentions dans un seul message."],
+    ["invites", "Invitations Discord", "Liens discord.gg et discord.com/invite."],
+    ["links", "Liens", "Tous les liens sauf les domaines autorisés."],
+    ["badWords", "Mots interdits", "Insensible à la casse et aux accents ; * sert de joker (ex : con*)."],
+    ["caps", "Majuscules abusives", "Messages écrits en grande partie en majuscules."],
+  ];
+%>
+<h1>AutoMod</h1>
+<p class="subtitle">Filtres automatiques et règles personnalisées. Les membres avec « Gérer les messages » ne sont jamais filtrés.</p>
+
+<form method="post" action="/dashboard/<%= guild.id %>/automod">
+  <input type="hidden" name="_csrf" value="<%= csrf %>" />
+
+  <div class="card">
+    <h2>Filtres</h2>
+    <div class="module-list">
+      <% filters.forEach(([key, label, hint]) => { const f = am[key]; %>
+        <div class="filter-block">
+          <div class="module-row">
+            <div><div class="name"><%= label %></div><div class="desc"><%= hint %></div></div>
+            <label class="switch" title="Activer <%= label %>"><input type="checkbox" name="<%= key %>[enabled]" <%= f.enabled ? "checked" : "" %> /><span class="slider"></span></label>
+          </div>
+          <div class="filter-options">
+            <% if (key === "spam") { %>
+              <div class="row"><span class="muted small">Plus de</span><input class="short" type="number" min="2" max="50" name="spam[maxMessages]" value="<%= f.maxMessages %>" /><span class="muted small">messages en</span><input class="short" type="number" min="1" max="60" name="spam[perSeconds]" value="<%= f.perSeconds %>" /><span class="muted small">secondes</span></div>
+            <% } else if (key === "mentions") { %>
+              <div class="row"><span class="muted small">Plus de</span><input class="short" type="number" min="1" max="50" name="mentions[max]" value="<%= f.max %>" /><span class="muted small">mentions</span></div>
+            <% } else if (key === "links") { %>
+              <label for="domains">Domaines autorisés (un par ligne)</label>
+              <textarea id="domains" name="links[allowedDomains]" rows="3"><%= f.allowedDomains.join("\n") %></textarea>
+            <% } else if (key === "badWords") { %>
+              <label for="words">Mots interdits (un par ligne)</label>
+              <textarea id="words" name="badWords[words]" rows="4"><%= f.words.join("\n") %></textarea>
+            <% } else if (key === "caps") { %>
+              <div class="row"><span class="muted small">Au moins</span><input class="short" type="number" min="50" max="100" name="caps[percent]" value="<%= f.percent %>" /><span class="muted small">% de majuscules, messages de</span><input class="short" type="number" min="5" max="500" name="caps[minLength]" value="<%= f.minLength %>" /><span class="muted small">caractères et plus</span></div>
+            <% } %>
+            <%- include("../partials/action", { name: key + "[action]", action: f.action, formatDuration }) %>
+          </div>
+        </div>
+      <% }) %>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Règles personnalisées</h2>
+    <p class="hint" style="margin-bottom: 14px;">Exemple : SI compte de moins de 7 jours ET contient un lien → suppression + avertissement. Une règle sans nom ou sans condition valide est ignorée ; vide le nom pour supprimer une règle.</p>
+    <% rules.forEach((rule, i) => { const conds = [...rule.conditions]; while (conds.length < Math.max(3, rule.conditions.length + 1)) conds.push({ type: "" }); %>
+      <div class="rule-card">
+        <input type="hidden" name="rules[<%= i %>][id]" value="<%= rule.id %>" />
+        <div class="row">
+          <input type="text" name="rules[<%= i %>][name]" value="<%= rule.name %>" placeholder="<%= rule.id ? '' : 'Nouvelle règle : nom' %>" maxlength="60" aria-label="Nom de la règle" />
+          <select name="rules[<%= i %>][match]" aria-label="Combinaison">
+            <option value="all" <%= rule.match === "all" ? "selected" : "" %>>Toutes les conditions (ET)</option>
+            <option value="any" <%= rule.match === "any" ? "selected" : "" %>>Au moins une (OU)</option>
+          </select>
+          <label class="inline"><input type="checkbox" name="rules[<%= i %>][enabled]" <%= rule.enabled ? "checked" : "" %> /> Active</label>
+        </div>
+        <% conds.forEach((c, j) => { %>
+          <div class="cond-row">
+            <select name="rules[<%= i %>][conditions][<%= j %>][type]" aria-label="Condition">
+              <% CONDITIONS.forEach(([value, label]) => { %><option value="<%= value %>" <%= c.type === value ? "selected" : "" %>><%= label %></option><% }) %>
+            </select>
+            <input type="text" name="rules[<%= i %>][conditions][<%= j %>][value]" value="<%= c.type ? conditionValue(c) : '' %>" placeholder="valeur" aria-label="Valeur" />
+          </div>
+        <% }) %>
+        <div class="muted small" style="margin-top: 8px;">Alors :</div>
+        <%- include("../partials/action", { name: "rules[" + i + "][action]", action: rule.action, formatDuration }) %>
+      </div>
+    <% }) %>
+    <p class="hint">Rôles (pour les conditions « A le rôle ») : <% roles.slice(0, 30).forEach(r => { %><code title="<%= r.name %>"><%= r.name %> = <%= r.id %></code> <% }) %></p>
+  </div>
+
+  <div class="card">
+    <h2>Exemptions</h2>
+    <label for="am-channels">Salons ignorés</label>
+    <select id="am-channels" name="ignoredChannels" multiple>
+      <% channels.forEach(ch => { %><option value="<%= ch.id %>" <%= am.ignoredChannels.includes(ch.id) ? "selected" : "" %>>#<%= ch.name %></option><% }) %>
+    </select>
+    <label for="am-roles">Rôles ignorés</label>
+    <select id="am-roles" name="ignoredRoles" multiple>
+      <% roles.forEach(r => { %><option value="<%= r.id %>" <%= am.ignoredRoles.includes(r.id) ? "selected" : "" %>>@<%= r.name %></option><% }) %>
+    </select>
+    <p class="hint">Ctrl + clic pour en sélectionner plusieurs.</p>
+  </div>
+
+  <div class="form-actions"><button class="btn" type="submit">Enregistrer</button></div>
+</form>
+<%- include("../partials/sidebar-end") %>
