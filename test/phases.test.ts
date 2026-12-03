@@ -472,3 +472,42 @@ test("filtres avec / sans : regle commune", async () => {
   assert.equal(passesFilter(["r1"], ["r1"], undefined, "include"), true);
   assert.equal(filterMode("autre", "include"), "include");
 });
+
+test("panneaux de roles : emojis et validation", async () => {
+  const { normalizeEmoji, componentEmoji, reactionEmoji, parsePanel } = await import("../src/modules/roles/panels");
+  const ids = new Set(["111111111111111111"]);
+  assert.equal(normalizeEmoji("<:lune:111111111111111111>", ids), "lune:111111111111111111");
+  assert.equal(normalizeEmoji("<a:dance:111111111111111111>", ids), "a:dance:111111111111111111");
+  assert.equal(normalizeEmoji("<:autre:222222222222222222>", ids), "", "emoji d'un autre serveur refuse");
+  assert.equal(normalizeEmoji("🎮", ids), "🎮");
+  assert.equal(normalizeEmoji("texte", ids), "");
+  assert.deepEqual(componentEmoji("a:dance:111111111111111111"), { id: "111111111111111111", name: "dance", animated: true });
+  assert.deepEqual(componentEmoji("🎮"), { name: "🎮" });
+  assert.deepEqual(reactionEmoji("lune:111111111111111111"), { react: "<:lune:111111111111111111>", key: "111111111111111111" });
+
+  const opts = { roles: new Set(["r1", "r2", "r3"]), channels: new Set(["c1"]), emojis: ids };
+  const p = parsePanel(
+    {
+      name: "Jeux", type: "buttons", channelId: "c1", title: "T", colorOn: "on", color: "#112233", image: "http://non",
+      items: [
+        { roleId: "r1", label: "Valorant", emoji: "🎮", style: "success" },
+        { roleId: "r1", label: "doublon" },
+        { roleId: "inconnu" },
+        { roleId: "r2", style: "pirate" },
+      ],
+    },
+    opts,
+  );
+  assert.equal(p.channelId, "c1");
+  assert.equal(p.color, 0x112233);
+  assert.equal(p.image, "");
+  assert.deepEqual(p.items.map((i) => [i.roleId, i.style]), [["r1", "success"], ["r2", "secondary"]]);
+  // Reactions : un emoji distinct par role est obligatoire.
+  const r = parsePanel({ type: "reactions", items: [{ roleId: "r1", emoji: "🎮" }, { roleId: "r2", emoji: "🎮" }, { roleId: "r3" }] }, opts);
+  assert.deepEqual(r.items.map((i) => i.roleId), ["r1"]);
+  // Le message publie est garde si le salon ne change pas, oublie sinon.
+  const kept = parsePanel({ type: "buttons", channelId: "c1", items: [] }, opts, { ...p, messageId: "m1" });
+  assert.equal(kept.id, p.id);
+  assert.equal(kept.messageId, "m1");
+  assert.equal(parsePanel({ type: "buttons", channelId: "", items: [] }, opts, { ...p, messageId: "m1" }).messageId, null);
+});
