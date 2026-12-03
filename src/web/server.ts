@@ -235,14 +235,9 @@ export function createApp(client: Client): express.Express {
         return { ...g, name: live.name, iconUrl: live.iconURL({ size: 128 }) ?? guildIcon(g), members: live.memberCount, enabled };
       })
       .sort((a, b) => a.name.localeCompare(b.name));
-    // Serveurs geres par l'utilisateur ou Nocturne n'est pas encore : lien d'invitation pre-rempli.
-    const invitable = (req.session!.guilds ?? [])
-      .filter((g) => !client.guilds.cache.has(g.id))
-      .map((g) => ({ id: g.id, name: g.name, iconUrl: guildIcon(g), inviteUrl: inviteUrl(g.id) }))
-      .sort((a, b) => a.name.localeCompare(b.name));
     // Si le bot est present en un seul exemplaire, on ouvre directement son dashboard.
     if (guilds.length === 1 && req.query.liste !== "1") return res.redirect(`/dashboard/${guilds[0].id}`);
-    res.render("dashboard", { title: "Mes serveurs", guilds, invitable, inviteUrl: inviteUrl() });
+    res.render("dashboard", { title: "Mes serveurs", guilds });
   });
 
   const guildRouter = express.Router({ mergeParams: true });
