@@ -18,7 +18,7 @@
           <span class="icon"><% if (g.iconUrl) { %><img src="<%= g.iconUrl %>" alt="" /><% } else { %><%= g.name.slice(0, 1) %><% } %></span>
           <span class="meta">
             <span class="gname"><%= g.name %></span>
-            <span class="muted small"><%= g.members %> membres</span>
+            <span class="muted small"><%= g.members %> membres<% if (g.ownerAccess) { %> · <span class="badge warn">accès propriétaire</span><% } %></span>
           </span>
         </div>
         <div class="go"><span><%= g.enabled %> modules actifs</span><strong>Configurer<svg class="i sm"><use href="#i-chevron"/></svg></strong></div>

@@ -142,8 +142,15 @@ async function checkTurnstile(token: string, ip: string | undefined): Promise<bo
   return data?.success === true;
 }
 
-function guildIcon(g: { id: string; icon: string | null }): string | null {
-  return g.icon ? `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png?size=128` : null;
+/**
+ * Serveurs du bot visibles dans le dashboard : ceux que l'utilisateur gere (session OAuth2), et pour
+ * un proprietaire du bot (OWNER_IDS), tous les serveurs ou se trouve Nocturne (debug).
+ * `ownerAccess` : serveur visible uniquement grace a l'acces proprietaire.
+ */
+export function accessibleGuilds(client: Client, userId: string, sessionGuilds: { id: string }[]): { id: string; ownerAccess: boolean }[] {
+  const managed = new Set(sessionGuilds.map((g) => g.id).filter((id) => client.guilds.cache.has(id)));
+  if (!config.ownerIds.includes(userId)) return [...managed].map((id) => ({ id, ownerAccess: false }));
+  return [...client.guilds.cache.keys()].map((id) => ({ id, ownerAccess: !managed.has(id) }));
 }
 
 function textChannels(guild: Guild) {
@@ -227,12 +234,11 @@ export function createApp(client: Client): express.Express {
   // ---- Dashboard ----
   // Seuls les serveurs ou Nocturne est deja present (bot prive : pas de liste d'invitations).
   app.get("/dashboard", requireLogin, (req, res) => {
-    const guilds = (req.session!.guilds ?? [])
-      .filter((g) => client.guilds.cache.has(g.id))
+    const guilds = accessibleGuilds(client, req.session!.user!.id, req.session!.guilds ?? [])
       .map((g) => {
         const live = client.guilds.cache.get(g.id)!;
         const enabled = Object.values(getGuildConfig(g.id).modules).filter(Boolean).length;
-        return { ...g, name: live.name, iconUrl: live.iconURL({ size: 128 }) ?? guildIcon(g), members: live.memberCount, enabled };
+        return { id: g.id, name: live.name, iconUrl: live.iconURL({ size: 128 }), members: live.memberCount, enabled, ownerAccess: g.ownerAccess };
       })
       .sort((a, b) => a.name.localeCompare(b.name));
     // Si le bot est present en un seul exemplaire, on ouvre directement son dashboard.
@@ -257,12 +263,10 @@ export function createApp(client: Client): express.Express {
       // Couleurs des roles pour les pastilles du selecteur (picker.js).
       res.locals.roleColors = Object.fromEntries(guild.roles.cache.map((r) => [r.id, r.color]));
       // Selecteur de serveur de la barre du haut : serveurs geres ou Nocturne est present.
-      res.locals.userGuilds = (req.session!.guilds ?? [])
-        .filter((sg) => client.guilds.cache.has(sg.id))
-        .map((sg) => {
-          const live = client.guilds.cache.get(sg.id)!;
-          return { id: live.id, name: live.name, iconUrl: live.iconURL({ size: 64 }) };
-        });
+      res.locals.userGuilds = accessibleGuilds(client, req.session!.user!.id, req.session!.guilds ?? []).map((sg) => {
+        const live = client.guilds.cache.get(sg.id)!;
+        return { id: live.id, name: live.name, iconUrl: live.iconURL({ size: 64 }) };
+      });
       res.locals.discordGuild = guild;
       next();
     } catch (err) {

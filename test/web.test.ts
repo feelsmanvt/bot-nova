@@ -294,3 +294,15 @@ test("un lien de verification invalide est refuse", async () => {
   const res = await fetch(base + "/verify/123?t=faux");
   assert.equal(res.status, 400);
 });
+test("acces proprietaire : tous les serveurs du bot pour OWNER_IDS", async () => {
+  const { accessibleGuilds } = await import("../src/web/server");
+  const { config } = await import("../src/config");
+  const fake = { guilds: { cache: new Map([["a", {}], ["b", {}]]) } } as never;
+  const session = [{ id: "a" }, { id: "z" }];
+  const saved = [...config.ownerIds];
+  config.ownerIds.splice(0, config.ownerIds.length);
+  assert.deepEqual(accessibleGuilds(fake, "u1", session), [{ id: "a", ownerAccess: false }]);
+  config.ownerIds.push("u1");
+  assert.deepEqual(accessibleGuilds(fake, "u1", session), [{ id: "a", ownerAccess: false }, { id: "b", ownerAccess: true }]);
+  config.ownerIds.splice(0, config.ownerIds.length, ...saved);
+});
