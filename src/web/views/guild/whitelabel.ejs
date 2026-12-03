@@ -27,7 +27,7 @@
     </ol>
     <label for="token">Token du bot <%= info.configured ? "(laisser vide pour garder l'actuel)" : "" %></label>
     <input id="token" type="password" name="token" autocomplete="off" spellcheck="false" />
-    <label for="status">Statut affiché (« Regarde … »)</label>
+    <label for="status">Statut personnalisé (texte seul, ex : lien de ton serveur ; vide = statut de Nocturne)</label>
     <input id="status" type="text" name="statusText" maxlength="120" value="<%= info.statusText %>" />
     <label class="inline"><input type="checkbox" name="enabled" <%= !info.configured || info.enabled ? "checked" : "" %> /> Activer le bot dédié</label>
   </div>

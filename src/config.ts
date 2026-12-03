@@ -17,6 +17,8 @@ export const config = {
   devGuildId: process.env.DEV_GUILD_ID ?? "",
   ownerIds: list(process.env.OWNER_IDS),
   defaultLocale: process.env.DEFAULT_LOCALE || "fr",
+  /** Statut personnalise affiche sous le nom du bot (sans « Joue a » / « Regarde »). */
+  statusText: process.env.STATUS_TEXT || "discord.gg/DvzqBqaZug",
   web: {
     port: Number(process.env.WEB_PORT || 3050),
     panelUrl: PANEL_URL,
