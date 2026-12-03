@@ -202,3 +202,16 @@ test("aucun texte mal encode (mojibake) dans les sources", () => {
     .filter((f) => bad.test(fs.readFileSync(f, "utf8")));
   assert.deepEqual(offenders, []);
 });
+
+test("configuration automatique : detection des roles de staff", async () => {
+  const { staffRoleIds } = await import("../src/web/autoSetup");
+  const P = PermissionFlagsBits;
+  const roles = [
+    { id: "everyone", managed: false, permissions: P.Administrator },
+    { id: "admin", managed: false, permissions: P.Administrator },
+    { id: "modo", managed: false, permissions: P.ModerateMembers | P.SendMessages },
+    { id: "membre", managed: false, permissions: P.SendMessages | P.ViewChannel },
+    { id: "bot", managed: true, permissions: P.Administrator },
+  ];
+  assert.deepEqual(staffRoleIds(roles, "everyone"), ["admin", "modo"]);
+});

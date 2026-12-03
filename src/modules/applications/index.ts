@@ -18,7 +18,7 @@ import { contextFor } from "../../bot/context";
 import { COLORS, embed, errorEmbed, successEmbed } from "../../bot/embeds";
 import { disabledComponents } from "../../bot/components";
 import type { BotModule } from "../../bot/registry";
-import type { Command, ComponentHandler } from "../../bot/types";
+import type { Command, CommandContext, ComponentHandler } from "../../bot/types";
 import { logCard, targetOf } from "../logs/card";
 
 export interface ApplicationForm {
@@ -128,6 +128,16 @@ function isReviewer(member: GuildMember, form: ApplicationForm | undefined): boo
   return !!form?.reviewerRoles.some((r) => member.roles.cache.has(r));
 }
 
+/** Panneau des formulaires ouverts (5 boutons max) ; null si aucun formulaire n'est ouvert. */
+export function applicationsPanel(guildId: string, ctx: CommandContext) {
+  const forms = formsOf(guildId).filter((f) => f.open).slice(0, 5);
+  if (!forms.length) return null;
+  return {
+    embeds: [embed().setTitle(ctx.t("apps.panel.title")).setDescription(forms.map((f) => `**${f.name}**\n${f.description}`).join("\n\n"))],
+    components: [new ActionRowBuilder<ButtonBuilder>().addComponents(forms.map((f) => new ButtonBuilder().setCustomId(`app:open:${f.id}`).setLabel(f.name.slice(0, 80)).setStyle(ButtonStyle.Secondary)))],
+  };
+}
+
 async function postForReview(guild: Guild, member: GuildMember, form: ApplicationForm, answers: { question: string; answer: string }[]): Promise<number> {
   const result = db()
     .prepare("INSERT INTO applications (guild_id, form_id, user_id, answers, created_at) VALUES (?, ?, ?, ?, ?)")
@@ -161,14 +171,11 @@ const command: Command = {
     .addSubcommand((s) => s.setName("panneau").setDescription("Publier le panneau de candidatures (staff)")),
   async execute(interaction, ctx) {
     if (!interaction.member.permissions.has(PermissionFlagsBits.ManageGuild)) return interaction.reply({ embeds: [errorEmbed(ctx.t("apps.error.reviewer"))], flags: MessageFlags.Ephemeral });
-    const forms = formsOf(interaction.guildId).filter((f) => f.open).slice(0, 5);
-    if (!forms.length) return interaction.reply({ embeds: [errorEmbed(ctx.t("apps.error.none"))], flags: MessageFlags.Ephemeral });
+    const panel = applicationsPanel(interaction.guildId, ctx);
+    if (!panel) return interaction.reply({ embeds: [errorEmbed(ctx.t("apps.error.none"))], flags: MessageFlags.Ephemeral });
     const channel = interaction.channel;
     if (!channel || !("send" in channel)) return;
-    await channel.send({
-      embeds: [embed().setTitle(ctx.t("apps.panel.title")).setDescription(forms.map((f) => `**${f.name}**\n${f.description}`).join("\n\n"))],
-      components: [new ActionRowBuilder<ButtonBuilder>().addComponents(forms.map((f) => new ButtonBuilder().setCustomId(`app:open:${f.id}`).setLabel(f.name.slice(0, 80)).setStyle(ButtonStyle.Secondary)))],
-    });
+    await channel.send(panel);
     await interaction.reply({ embeds: [successEmbed(ctx.t("apps.panel.sent"))], flags: MessageFlags.Ephemeral });
   },
 };

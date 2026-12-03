@@ -20,7 +20,7 @@ import { getClient } from "../../bot/clientRef";
 import { COLORS, embed, errorEmbed, successEmbed } from "../../bot/embeds";
 import { contextFor } from "../../bot/context";
 import type { BotModule } from "../../bot/registry";
-import { defineEvent, type Command, type ComponentHandler } from "../../bot/types";
+import { defineEvent, type Command, type CommandContext, type ComponentHandler } from "../../bot/types";
 import { logCard, targetOf } from "../logs/card";
 import { sendLogCard } from "../logs/send";
 import { codeMatches, randomCode, renderCaptcha } from "./captcha";
@@ -63,6 +63,19 @@ function resultMessage(result: Awaited<ReturnType<typeof grantVerification>>, t:
 const startButton = (label: string) =>
   new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId("verify:start").setLabel(label).setStyle(ButtonStyle.Secondary).setEmoji("🌙"));
 
+/** Message du panneau de verification (commande /verification panneau et configuration automatique). */
+export function verificationPanel(guild: Guild, ctx: CommandContext) {
+  return {
+    embeds: [
+      embed()
+        .setTitle(ctx.t("verify.panel.title", { server: guild.name }))
+        .setDescription(ctx.t(`verify.panel.${ctx.config.verification.mode}`))
+        .setThumbnail(guild.iconURL() ?? guild.client.user.displayAvatarURL()),
+    ],
+    components: [startButton(ctx.t("verify.button"))],
+  };
+}
+
 const command: Command = {
   module: "verification",
   data: new SlashCommandBuilder()
@@ -80,15 +93,7 @@ const command: Command = {
     if (!cfg.verifiedRoleId) return interaction.reply({ embeds: [errorEmbed(ctx.t("verify.misconfigured"))], flags: MessageFlags.Ephemeral });
     const target = interaction.options.getChannel("salon") ?? (cfg.channelId ? interaction.guild.channels.cache.get(cfg.channelId) : interaction.channel);
     if (!target || !target.isTextBased()) return interaction.reply({ embeds: [errorEmbed(ctx.t("verify.error.channel"))], flags: MessageFlags.Ephemeral });
-    await target.send({
-      embeds: [
-        embed()
-          .setTitle(ctx.t("verify.panel.title", { server: interaction.guild.name }))
-          .setDescription(ctx.t(`verify.panel.${cfg.mode}`))
-          .setThumbnail(interaction.guild.iconURL() ?? interaction.client.user.displayAvatarURL()),
-      ],
-      components: [startButton(ctx.t("verify.button"))],
-    });
+    await target.send(verificationPanel(interaction.guild, ctx));
     await interaction.reply({ embeds: [successEmbed(ctx.t("verify.panel.sent", { channel: `<#${target.id}>` }))], flags: MessageFlags.Ephemeral });
   },
 };

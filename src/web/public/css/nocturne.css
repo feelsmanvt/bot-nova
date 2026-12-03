@@ -329,3 +329,9 @@ tr.inactive td { opacity: 0.45; text-decoration: line-through; }
   .lb-row { grid-template-columns: 36px 32px 1fr; }
   .lb-level { display: none; }
 }
+
+/* Rapport de configuration automatique */
+.setup-report { display: block; }
+.setup-report p { margin: 6px 0 0; color: var(--muted); }
+.setup-report b { color: var(--text); font-weight: 600; }
+.head-actions { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }

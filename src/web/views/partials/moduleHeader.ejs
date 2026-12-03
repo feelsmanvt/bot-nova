@@ -8,6 +8,7 @@
   const headerIco = (typeof headerIcon !== "undefined" && headerIcon) || (navItem && navItem.icon) || "i-grid";
   const toggleable = navItem ? navItem.toggle !== false : false;
   const headerOn = config.modules[headerId] !== false;
+  const canSetup = typeof setupModules !== "undefined" && setupModules.includes(headerId);
 %>
 <div class="head">
   <div class="row" style="gap: 14px; align-items: flex-start;">
@@ -17,13 +18,78 @@
       <p class="sub"><%- headerDescription %></p>
     </div>
   </div>
-  <% if (toggleable) { %>
-    <label class="switch" title="Activer le module">
-      <input type="checkbox" id="module-switch" <%= headerOn ? "checked" : "" %> onchange="toggleThisModule(this)" />
-      <span class="slider"></span>
-    </label>
-  <% } %>
+  <div class="head-actions">
+    <% if (canSetup) { %>
+      <button type="button" class="btn secondary small" id="setup-btn" onclick="autoSetup(this)" title="Crée les salons et rôles manquants, remplit les réglages vides et active le module. Rien n'est supprimé.">
+        <svg class="i"><use href="#i-rocket"/></svg><span>Configuration automatique</span>
+      </button>
+    <% } %>
+    <% if (toggleable) { %>
+      <label class="switch" title="Activer le module">
+        <input type="checkbox" id="module-switch" <%= headerOn ? "checked" : "" %> onchange="toggleThisModule(this)" />
+        <span class="slider"></span>
+      </label>
+    <% } %>
+  </div>
 </div>
+<% if (canSetup) { %>
+  <div class="notice setup-report" id="setup-result" hidden></div>
+  <script>
+    (function () {
+      var saved = sessionStorage.getItem("setup:<%= headerId %>");
+      if (!saved) return;
+      sessionStorage.removeItem("setup:<%= headerId %>");
+      showSetupReport(JSON.parse(saved));
+    })();
+    function showSetupReport(data) {
+      var box = document.getElementById("setup-result");
+      box.hidden = false;
+      box.classList.toggle("error-notice", !data.ok);
+      box.textContent = "";
+      if (!data.ok) { box.textContent = data.error || "La configuration automatique a échoué."; return; }
+      var r = data.report, sections = [["Créé", r.created], ["Réutilisé", r.reused], ["Réglé", r.configured], ["À savoir", r.notes]];
+      var list = document.createElement("div");
+      var title = document.createElement("strong");
+      title.textContent = "Configuration automatique terminée";
+      list.appendChild(title);
+      sections.forEach(function (s) {
+        if (!s[1].length) return;
+        var p = document.createElement("p");
+        var label = document.createElement("b");
+        label.textContent = s[0] + " : ";
+        p.appendChild(label);
+        p.appendChild(document.createTextNode(s[1].join(" · ")));
+        list.appendChild(p);
+      });
+      box.appendChild(list);
+    }
+    function autoSetup(btn) {
+      var label = btn.querySelector("span");
+      if (!btn.dataset.confirm) {
+        btn.dataset.confirm = "1";
+        label.textContent = "Confirmer ?";
+        setTimeout(function () { delete btn.dataset.confirm; label.textContent = "Configuration automatique"; }, 4000);
+        return;
+      }
+      btn.disabled = true;
+      label.textContent = "Configuration…";
+      var body = new URLSearchParams({ _csrf: "<%= csrf %>" });
+      fetch("/dashboard/<%= guild.id %>/setup/<%= headerId %>", { method: "POST", body: body, headers: { Accept: "application/json" } })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (data.ok) { sessionStorage.setItem("setup:<%= headerId %>", JSON.stringify(data)); location.reload(); return; }
+          showSetupReport(data);
+          btn.disabled = false;
+          label.textContent = "Configuration automatique";
+        })
+        .catch(function () {
+          showSetupReport({ ok: false, error: "Échec de la requête, recharge la page." });
+          btn.disabled = false;
+          label.textContent = "Configuration automatique";
+        });
+    }
+  </script>
+<% } %>
 <% if (toggleable) { %>
   <div class="notice error-notice" id="module-off" <%= headerOn ? "hidden" : "" %>><svg class="i"><use href="#i-alert"/></svg>Module désactivé : les réglages sont gardés, mais Nocturne ne l'utilise pas.</div>
   <script>
