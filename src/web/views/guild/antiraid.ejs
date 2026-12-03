@@ -1,8 +1,7 @@
 <%- include("../partials/head") %>
 <%- include("../partials/sidebar") %>
 <% const ar = config.antiraid; %>
-<h1>Anti-raid</h1>
-<p class="subtitle">Détection des vagues d'arrivées. Commande manuelle : <code>/lockdown activer</code> · <code>/lockdown desactiver</code>.</p>
+<%- include("../partials/moduleHeader", { headerId: "antiraid", headerTitle: "Anti-raid", headerDescription: "Détection des vagues d'arrivées. Commande manuelle : <code>/lockdown activer</code> · <code>/lockdown desactiver</code>." }) %>
 
 <div class="card">
   <h2>État</h2>

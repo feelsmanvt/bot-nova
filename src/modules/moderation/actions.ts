@@ -46,7 +46,7 @@ type CardUser = Pick<User, "id" | "username" | "displayAvatarURL">;
  */
 export function caseCard(c: ModCase, user: CardUser, ctx: Ctx, dmSent: boolean | null) {
   let label = ctx.t(`mod.type.${c.type}`);
-  if (c.points) label += ` (+${c.points} ${ctx.t("mod.case.points").toLowerCase()})`;
+  if (c.points) label += ` (+${c.points} ${ctx.t(c.points === 1 ? "mod.case.point" : "mod.case.points").toLowerCase()})`;
   const footer: string[] = [];
   if (dmSent !== null) footer.push(dmSent ? ctx.t("logs.card.dmSent") : ctx.t("logs.card.dmFailed"));
   footer.push(ctx.t("logs.card.case", { number: c.caseNumber, mod: `<@${c.moderatorId}>` }));

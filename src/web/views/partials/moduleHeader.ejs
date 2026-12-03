@@ -1,0 +1,51 @@
+<%#
+  En-tete commun des pages de module : icone, titre, description, interrupteur et bandeau "desactive".
+  Parametres : headerId (id du module), headerTitle, headerDescription (HTML autorise), headerIcon (optionnel).
+  L'etat actif est lu dans config.modules et l'icone dans navGroups si elle n'est pas fournie.
+%>
+<%
+  const navItem = (typeof navGroups !== "undefined" ? navGroups : []).flatMap((g) => g.items).find((i) => i.id === headerId);
+  const headerIco = (typeof headerIcon !== "undefined" && headerIcon) || (navItem && navItem.icon) || "i-grid";
+  const toggleable = navItem ? navItem.toggle !== false : false;
+  const headerOn = config.modules[headerId] !== false;
+%>
+<div class="head">
+  <div class="row" style="gap: 14px; align-items: flex-start;">
+    <span class="ico"><svg class="i"><use href="#<%= headerIco %>"/></svg></span>
+    <div>
+      <h1><%= headerTitle %></h1>
+      <p class="sub"><%- headerDescription %></p>
+    </div>
+  </div>
+  <% if (toggleable) { %>
+    <label class="switch" title="Activer le module">
+      <input type="checkbox" id="module-switch" <%= headerOn ? "checked" : "" %> onchange="toggleThisModule(this)" />
+      <span class="slider"></span>
+    </label>
+  <% } %>
+</div>
+<% if (toggleable) { %>
+  <div class="notice error-notice" id="module-off" <%= headerOn ? "hidden" : "" %>><svg class="i"><use href="#i-alert"/></svg>Module désactivé : les réglages sont gardés, mais Nocturne ne l'utilise pas.</div>
+  <script>
+    function toggleThisModule(input) {
+      var body = new URLSearchParams({ _csrf: "<%= csrf %>", module: "<%= headerId %>", enabled: input.checked ? "1" : "0" });
+      fetch("/dashboard/<%= guild.id %>/toggle", { method: "POST", body: body, headers: { Accept: "application/json" } })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (res) {
+          document.getElementById("module-off").hidden = res.enabled;
+          var link = document.querySelector(".sidebar .nav-link.active");
+          if (link) {
+            link.classList.toggle("disabled", !res.enabled);
+            var dot = link.querySelector(".dot");
+            if (dot) dot.classList.toggle("on", res.enabled);
+          }
+        })
+        .catch(function () {
+          input.checked = !input.checked;
+          var n = document.getElementById("module-off");
+          n.hidden = false;
+          n.lastChild.textContent = "Échec de l'enregistrement, recharge la page.";
+        });
+    }
+  </script>
+<% } %>

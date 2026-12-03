@@ -1,8 +1,7 @@
 <%- include("../partials/head") %>
 <%- include("../partials/sidebar") %>
 <% const v = config.verification; %>
-<h1>Vérification</h1>
-<p class="subtitle">Les nouveaux membres doivent se vérifier pour obtenir le rôle d'accès. Publie le panneau avec <code>/verification panneau</code>.</p>
+<%- include("../partials/moduleHeader", { headerId: "verification", headerTitle: "Vérification", headerDescription: "Les nouveaux membres doivent se vérifier pour obtenir le rôle d'accès. Publie le panneau avec <code>/verification panneau</code>." }) %>
 
 <form method="post" action="/dashboard/<%= guild.id %>/verification">
   <input type="hidden" name="_csrf" value="<%= csrf %>" />

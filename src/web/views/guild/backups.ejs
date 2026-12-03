@@ -1,7 +1,6 @@
 <%- include("../partials/head") %>
 <%- include("../partials/sidebar") %>
-<h1>Sauvegardes</h1>
-<p class="subtitle">Rôles, salons, permissions et paramètres. Chaque code sert aussi de template : <code>/backup charger</code> l'applique sur n'importe quel serveur où se trouve Nocturne (propriétaire du serveur uniquement).</p>
+<%- include("../partials/moduleHeader", { headerId: "backups", headerTitle: "Sauvegardes", headerDescription: "Rôles, salons, permissions et paramètres. Chaque code sert aussi de template : <code>/backup charger</code> l'applique sur n'importe quel serveur où se trouve Nocturne (propriétaire du serveur uniquement)." }) %>
 
 <% if (created) { %><div class="notice">Sauvegarde créée : <code><%= created %></code></div><% } %>
 
