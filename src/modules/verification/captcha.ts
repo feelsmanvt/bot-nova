@@ -10,6 +10,35 @@ export function randomCode(length = 6): string {
   return code;
 }
 
+/** Code different de tous ceux deja en attente : deux membres n'ont jamais le meme captcha en meme temps. */
+export function uniqueCode(taken: Iterable<string>, length = 6): string {
+  const used = new Set(taken);
+  let code = randomCode(length);
+  while (used.has(code)) code = randomCode(length);
+  return code;
+}
+
+export interface PendingCaptcha {
+  code: string;
+  expires: number;
+  attempts: number;
+}
+
+export type CaptchaVerdict = "none" | "expired" | "wrong" | "tooMany" | "ok";
+
+/**
+ * Juge une reponse ecrite dans le salon et met a jour le compteur d'essais.
+ * `left` = essais restants apres cette reponse ; "tooMany" et "expired" invalident le captcha.
+ */
+export function judgeAnswer(entry: PendingCaptcha | undefined, input: string, maxAttempts: number, now = Date.now()): { verdict: CaptchaVerdict; left: number } {
+  if (!entry) return { verdict: "none", left: 0 };
+  if (entry.expires < now) return { verdict: "expired", left: 0 };
+  if (codeMatches(entry.code, input)) return { verdict: "ok", left: maxAttempts - entry.attempts };
+  entry.attempts++;
+  const left = maxAttempts - entry.attempts;
+  return { verdict: left > 0 ? "wrong" : "tooMany", left: Math.max(0, left) };
+}
+
 /** Comparaison tolerante : casse et espaces ignores. */
 export function codeMatches(expected: string, input: string): boolean {
   return expected.toUpperCase() === input.replace(/\s+/g, "").toUpperCase();

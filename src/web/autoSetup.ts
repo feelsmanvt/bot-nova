@@ -64,6 +64,14 @@ function readOnlyOverwrites(guild: Guild): OverwriteResolvable[] {
   ];
 }
 
+/** Salon de verification : tout le monde lit et ecrit (pour taper son code), sans fils ni fichiers. */
+function verifyOverwrites(guild: Guild): OverwriteResolvable[] {
+  return [
+    { id: guild.id, type: OverwriteType.Role, allow: P.ViewChannel | P.ReadMessageHistory | P.SendMessages, deny: P.CreatePublicThreads | P.CreatePrivateThreads | P.AttachFiles | P.AddReactions },
+    { id: guild.client.user.id, type: OverwriteType.Member, allow: BOT_ALLOW },
+  ];
+}
+
 function textChannel(guild: Guild, id: string | null | undefined): TextChannel | null {
   const c = id ? guild.channels.cache.get(id) : null;
   return c && c.type === ChannelType.GuildText ? c : null;
@@ -139,10 +147,22 @@ const SETUPS: Record<string, Setup> = {
   async verification(guild, report) {
     const cfg = getGuildConfig(guild.id).verification;
     const role = await ensureRole(guild, report, cfg.verifiedRoleId, "Vérifié");
-    const ch = await ensureText(guild, report, cfg.channelId, "vérification", readOnlyOverwrites(guild), null, "Vérifie-toi pour accéder au serveur.");
+    const ch = await ensureText(guild, report, cfg.channelId, "vérification", verifyOverwrites(guild), null, "Vérifie-toi pour accéder au serveur.");
     const mode = cfg.mode === "button" ? "captcha" : cfg.mode;
     updateGuildConfig(guild.id, { verification: { verifiedRoleId: role.id, channelId: ch.id, mode } });
     report.configured.push(`rôle vérifié @${role.name}, salon #${ch.name}, mode ${mode}`);
+    if (mode === "captcha") {
+      // Le code s'ecrit dans le salon : les membres doivent pouvoir y ecrire, Nocturne doit pouvoir supprimer.
+      await ch.permissionOverwrites.edit(guild.id, { ViewChannel: true, ReadMessageHistory: true, SendMessages: true }, { reason: "Captcha écrit dans le salon" });
+      await ch.permissionOverwrites.edit(guild.client.user.id, { ViewChannel: true, SendMessages: true, ManageMessages: true, EmbedLinks: true, AttachFiles: true }, { reason: "Captcha écrit dans le salon" });
+      if (ch.rateLimitPerUser < 3) await ch.setRateLimitPerUser(3, "Limite le spam de codes");
+      const logs = getGuildConfig(guild.id).logs;
+      if (!logs.ignoredChannels.includes(ch.id)) {
+        updateGuildConfig(guild.id, { logs: { ignoredChannels: [...logs.ignoredChannels, ch.id] } });
+        report.configured.push(`#${ch.name} exclu des logs (les codes supprimés n'y apparaissent pas)`);
+      }
+      report.configured.push(`les membres écrivent leur code dans #${ch.name}, leurs messages sont supprimés`);
+    }
     if (!(await hasPanel(ch, "verify:"))) {
       await ch.send(verificationPanel(guild, contextFor(guild.id)));
       report.configured.push(`panneau publié dans #${ch.name}`);
