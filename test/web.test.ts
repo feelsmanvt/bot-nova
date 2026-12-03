@@ -160,7 +160,7 @@ test("les pages du dashboard se rendent sans erreur", async () => {
   assert.match(dashboard, /4 modules actifs/);
   assert.doesNotMatch(dashboard, /Inviter Nocturne/, "seuls les serveurs ou le bot est present sont listes");
   const empty = await ejs.renderFile(path.join(views, "dashboard.ejs"), { ...common, title: "x", guilds: [] });
-  assert.match(empty, /encore sur aucun de tes serveurs/);
+  assert.match(empty, /Aucun serveur/);
 });
 
 test("flux d'activite : ordre, limite, filtre par id et temps relatif", () => {
