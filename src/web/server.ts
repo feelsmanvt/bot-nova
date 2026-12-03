@@ -143,7 +143,7 @@ async function checkTurnstile(token: string, ip: string | undefined): Promise<bo
 }
 
 function guildIcon(g: { id: string; icon: string | null }): string | null {
-  return g.icon ? `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png?size=96` : null;
+  return g.icon ? `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png?size=128` : null;
 }
 
 function textChannels(guild: Guild) {
@@ -247,7 +247,7 @@ export function createApp(client: Client): express.Express {
     if (!(await canManageGuild(client, req.session!.user!.id, guild.id))) {
       return res.status(403).render("error", { title: "Accès refusé", message: "Il faut la permission « Gérer le serveur » pour configurer Nocturne ici." });
     }
-    res.locals.guild = { id: guild.id, name: guild.name, iconUrl: guild.iconURL({ size: 96 }) };
+    res.locals.guild = { id: guild.id, name: guild.name, iconUrl: guild.iconURL({ size: 128 }) };
     res.locals.config = getGuildConfig(guild.id);
     res.locals.saved = req.query.saved === "1";
     res.locals.navGroups = navGroups(guild.id);

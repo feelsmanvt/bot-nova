@@ -292,11 +292,6 @@ tr.inactive td { opacity: 0.45; text-decoration: line-through; }
 .badge.danger { color: var(--red); background: rgba(224, 108, 102, 0.1); }
 
 /* ---------- Graphiques ---------- */
-.chart-svg { width: 100%; height: auto; display: block; }
-.chart-grid { stroke: var(--line-soft); stroke-width: 1; }
-.chart-axis { font-size: 11px; fill: var(--faint); font-family: inherit; }
-.heatmap { display: grid; grid-template-columns: 38px repeat(24, 1fr); gap: 3px; font-size: 10.5px; color: var(--faint); }
-.hm-cell { background: var(--accent); border-radius: 3px; aspect-ratio: 1; }
 .hm-hour { text-align: center; }
 .hm-day { align-self: center; }
 
@@ -403,3 +398,45 @@ select.pk-native { display: none !important; }
 .dc-image { display: block; max-width: 100%; margin-top: 10px; border-radius: 4px; }
 @media (max-width: 1100px) { .embed-editor { grid-template-columns: 1fr; } .embed-preview { position: static; } }
 @media (max-width: 720px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
+/* ---- Statistiques : graphiques (public/js/charts.js) ---- */
+.viz { position: relative; }
+.viz-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.viz-spacer { flex: 1; }
+.viz-legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; color: var(--muted); }
+.viz-legend-item { display: inline-flex; align-items: center; gap: 7px; }
+.viz-key { display: inline-block; width: 14px; height: 3px; border-radius: 2px; flex: 0 0 14px; }
+.viz-legend .viz-key { width: 10px; height: 10px; border-radius: 3px; flex-basis: 10px; }
+.viz-views { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: var(--field); gap: 2px; }
+.viz-view { padding: 5px 11px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; text-decoration: none; }
+.viz-view:hover { color: var(--text); }
+.viz-view[aria-pressed="true"] { background: var(--card-hover); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.viz-views.range { align-self: center; }
+.viz-plot { width: 100%; }
+.viz-svg { display: block; overflow: visible; }
+.viz-svg:focus { outline: none; }
+.viz-svg:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.viz-grid { stroke: var(--line-soft); stroke-width: 1; }
+.viz-baseline { stroke: var(--line-strong); stroke-width: 1; }
+.viz-axis { font-size: 11.5px; fill: var(--faint); font-family: "Segoe UI", system-ui, sans-serif; }
+.viz-cross { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
+.viz-focus { stroke: var(--card); stroke-width: 2; pointer-events: none; }
+.viz-dot { stroke: var(--card); stroke-width: 2; }
+.viz-bar-group { transition: opacity 0.12s; }
+.viz-bar-group.dim { opacity: 0.35; }
+.viz-table { max-height: 340px; overflow: auto; }
+.viz-tip { position: fixed; z-index: 60; min-width: 190px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--panel); box-shadow: var(--shadow); font-size: 12.5px; pointer-events: none; }
+.viz-tip-title { margin-bottom: 6px; color: var(--muted); font-size: 12px; }
+.viz-tip-title::first-letter { text-transform: uppercase; }
+.viz-tip-row { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.viz-tip-value { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
+.viz-tip-label { color: var(--muted); }
+.viz-tip-extra { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--line); }
+.viz-tip-extra .viz-tip-row { justify-content: space-between; gap: 16px; }
+.heatmap { display: grid; grid-template-columns: 38px repeat(24, minmax(0, 1fr)); gap: 3px; font-size: 10.5px; color: var(--faint); }
+.hm-cell { aspect-ratio: 1; border-radius: 3px; background: color-mix(in oklab, #338ced calc(var(--v, 0) * 100%), #1c1c20); cursor: default; }
+.hm-cell:hover, .hm-cell:focus { outline: 2px solid var(--text); outline-offset: -1px; }
+.top-channels td:first-child { position: relative; }
+.tc-name { position: relative; z-index: 1; }
+.tc-bar { position: absolute; left: 0; top: 50%; height: 70%; transform: translateY(-50%); border-radius: 4px; background: rgba(51, 140, 237, 0.16); pointer-events: none; }
+@media (max-width: 720px) { .viz-toolbar { flex-direction: column; align-items: flex-start; } .hm-hour:nth-child(odd) { visibility: hidden; } }
