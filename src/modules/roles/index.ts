@@ -15,6 +15,7 @@ import {
 } from "discord.js";
 import { db } from "../../db";
 import { isModuleEnabled, moduleConfig, registerModuleDefaults } from "../../core/guildConfig";
+import { passesFilter, type FilterMode } from "../../core/filters";
 import { registerStrings } from "../../i18n";
 import { contextFor } from "../../bot/context";
 import { embed, errorEmbed, successEmbed } from "../../bot/embeds";
@@ -23,10 +24,10 @@ import { defineEvent, type Command, type ComponentHandler } from "../../bot/type
 
 export interface RolesConfig {
   autoroles: { humans: string[]; bots: string[] };
-  persistent: { enabled: boolean; exclude: string[] };
+  persistent: { enabled: boolean; exclude: string[]; excludeMode?: FilterMode };
 }
 
-registerModuleDefaults("roles", { autoroles: { humans: [], bots: [] }, persistent: { enabled: false, exclude: [] } } satisfies RolesConfig);
+registerModuleDefaults("roles", { autoroles: { humans: [], bots: [] }, persistent: { enabled: false, exclude: [], excludeMode: "exclude" } } satisfies RolesConfig);
 
 registerStrings({
   fr: {
@@ -244,7 +245,7 @@ async function onJoin(member: GuildMember): Promise<void> {
   if (cfg.persistent.enabled && !member.user.bot) {
     const row = db().prepare("SELECT roles FROM persistent_roles WHERE guild_id = ? AND user_id = ?").get(member.guild.id, member.id) as { roles: string } | undefined;
     if (row) {
-      const saved = editable((JSON.parse(row.roles) as string[]).filter((id) => !cfg.persistent.exclude.includes(id)));
+      const saved = editable((JSON.parse(row.roles) as string[]).filter((id) => passesFilter([id], cfg.persistent.exclude, cfg.persistent.excludeMode)));
       if (saved.length) await member.roles.add(saved, t("roles.reason.persistent")).catch(() => null);
       db().prepare("DELETE FROM persistent_roles WHERE guild_id = ? AND user_id = ?").run(member.guild.id, member.id);
     }
@@ -277,7 +278,7 @@ export const rolesModule: BotModule = {
         label: "Rôles persistants",
         fields: [
           { key: "enabled", type: "bool", label: "Rendre ses rôles à un membre qui quitte puis revient" },
-          { key: "exclude", type: "roles", label: "Rôles jamais rendus (ex : quarantaine, muet)" },
+          { key: "exclude", type: "roles", label: "Rôles {mode} restitution au retour", modeKey: "excludeMode", hint: "⇄ sans : ces rôles ne sont jamais rendus (ex : quarantaine, muet) · avec : seuls ces rôles sont rendus. Vide = tous." },
         ],
       },
     ],

@@ -1,5 +1,6 @@
 import type { Message } from "discord.js";
 import { isModuleEnabled, moduleConfig, registerModuleDefaults } from "../../core/guildConfig";
+import { passesFilter, type FilterMode } from "../../core/filters";
 import { argsVars, memberVars, renderTemplate } from "../../core/template";
 import { registerStrings } from "../../i18n";
 import { embed } from "../../bot/embeds";
@@ -12,6 +13,8 @@ export interface CustomCommand {
   useEmbed: boolean;
   deleteTrigger: boolean;
   allowedRoles: string[];
+  /** "include" (defaut) : reservee a ces roles ; "exclude" : interdite a ces roles. */
+  allowedRolesMode?: FilterMode;
 }
 
 export interface CustomCommandsConfig {
@@ -43,7 +46,7 @@ async function onMessage(message: Message): Promise<void> {
   if (!trigger) return;
   const command = cfg.commands.find((c) => c.name.toLowerCase() === trigger.name);
   if (!command) return;
-  if (command.allowedRoles.length && !message.member.roles.cache.some((r) => command.allowedRoles.includes(r.id))) return;
+  if (!passesFilter([...message.member.roles.cache.keys()], command.allowedRoles, command.allowedRolesMode, "include")) return;
   const text = renderTemplate(command.response, { ...memberVars(message.member), ...argsVars(trigger.args), channel: `<#${message.channelId}>` }).slice(0, 2000);
   const payload = command.useEmbed ? { embeds: [embed().setDescription(text)] } : { content: text };
   await message.channel.send({ ...payload, allowedMentions: { users: [message.author.id] } }).catch(() => null);
@@ -72,7 +75,7 @@ export const customCommandsModule: BotModule = {
           { key: "response", type: "textarea", label: "Réponse" },
           { key: "useEmbed", type: "bool", label: "Répondre dans un embed" },
           { key: "deleteTrigger", type: "bool", label: "Supprimer le message qui a déclenché la commande" },
-          { key: "allowedRoles", type: "roles", label: "Réservée à ces rôles (vide = tout le monde)" },
+          { key: "allowedRoles", type: "roles", label: "Rôles {mode} accès à la commande", modeKey: "allowedRolesMode", modeDefault: "include", hint: "⇄ avec : réservée à ces rôles · sans : interdite à ces rôles. Vide = tout le monde." },
         ],
       },
     ],

@@ -1,6 +1,7 @@
 import { AuditLogEvent, type Guild, type GuildMember, type PartialGuildMember } from "discord.js";
 import { formatDuration } from "../../core/duration";
 import { getGuildConfig, type LogCategory } from "../../core/guildConfig";
+import { passesFilter, type FilterMode } from "../../core/filters";
 import { COLORS } from "../../bot/embeds";
 import { contextFor } from "../../bot/context";
 import type { BotModule } from "../../bot/registry";
@@ -9,7 +10,8 @@ import { logCard, targetOf, type CardInput } from "./card";
 import { sendLogCard } from "./send";
 
 function ignored(guild: Guild, channelId: string | null): boolean {
-  return !!channelId && getGuildConfig(guild.id).logs.ignoredChannels.includes(channelId);
+  const cfg = getGuildConfig(guild.id).logs;
+  return !!channelId && !passesFilter([channelId], cfg.ignoredChannels, cfg.ignoredChannelsMode);
 }
 
 /** Retrouve l'auteur d'une action via le journal d'audit (best effort, quelques secondes de marge). */
