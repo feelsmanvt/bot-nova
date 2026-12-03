@@ -9,8 +9,7 @@
     server: ["Serveur", "Création et suppression de salons et de rôles."],
   };
 %>
-<h1>Logs</h1>
-<p class="subtitle">Choisis un salon par catégorie. Une catégorie sans salon n'est pas journalisée.</p>
+<%- include("../partials/moduleHeader", { headerId: "logs", headerTitle: "Logs", headerDescription: "Choisis un salon par catégorie. Une catégorie sans salon n'est pas journalisée." }) %>
 
 <form method="post" action="/dashboard/<%= guild.id %>/logs">
   <input type="hidden" name="_csrf" value="<%= csrf %>" />

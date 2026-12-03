@@ -1,23 +1,6 @@
 <%- include("../partials/head") %>
 <%- include("../partials/sidebar") %>
-<div class="head">
-  <div class="row" style="gap: 14px; align-items: flex-start;">
-    <span class="ico"><svg class="i"><use href="#<%= typeof icon !== 'undefined' ? icon : 'i-grid' %>"/></svg></span>
-    <div>
-      <h1><%= settings.title %></h1>
-      <p class="sub"><%- settings.description %></p>
-    </div>
-  </div>
-  <% if (typeof enabled !== "undefined") { %>
-    <label class="switch" title="Activer le module">
-      <input type="checkbox" id="module-switch" <%= enabled ? "checked" : "" %> onchange="toggleThisModule(this)" />
-      <span class="slider"></span>
-    </label>
-  <% } %>
-</div>
-<% if (typeof enabled !== "undefined") { %>
-  <div class="notice error-notice" id="module-off" <%= enabled ? "hidden" : "" %>><svg class="i"><use href="#i-alert"/></svg>Module désactivé : les réglages sont gardés, mais Nocturne ne l'utilise pas.</div>
-<% } %>
+<%- include("../partials/moduleHeader", { headerId: moduleId, headerTitle: settings.title, headerDescription: settings.description, headerIcon: typeof icon !== "undefined" ? icon : null }) %>
 
 <% if (settings.fields.length) { %>
   <form method="post" action="/dashboard/<%= guild.id %>/m/<%= moduleId %>">
@@ -40,28 +23,4 @@
   </div>
 <% } %>
 
-<% if (typeof enabled !== "undefined") { %>
-<script>
-  function toggleThisModule(input) {
-    var body = new URLSearchParams({ _csrf: "<%= csrf %>", module: "<%= moduleId %>", enabled: input.checked ? "1" : "0" });
-    fetch("/dashboard/<%= guild.id %>/toggle", { method: "POST", body: body, headers: { Accept: "application/json" } })
-      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(function (res) {
-        document.getElementById("module-off").hidden = res.enabled;
-        var link = document.querySelector('.sidebar .nav-link.active');
-        if (link) {
-          link.classList.toggle("disabled", !res.enabled);
-          var dot = link.querySelector(".dot");
-          if (dot) dot.classList.toggle("on", res.enabled);
-        }
-      })
-      .catch(function () {
-        input.checked = !input.checked;
-        var n = document.getElementById("module-off");
-        n.hidden = false;
-        n.lastChild.textContent = "Échec de l'enregistrement, recharge la page.";
-      });
-  }
-</script>
-<% } %>
 <%- include("../partials/sidebar-end") %>

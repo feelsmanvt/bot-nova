@@ -10,7 +10,7 @@ import { logger } from "../core/logger";
 import { LOCALE_NAMES } from "../i18n";
 import { MODULE_GROUPS, modules } from "../bot/registry";
 import { registerExtraRoutes } from "./extraRoutes";
-import { MODULE_ICONS } from "./moduleIcons";
+import { CUSTOM_PAGES, MODULE_ICONS } from "./moduleIcons";
 import { activitySince, relativeTime } from "../core/activity";
 import { listCases } from "../modules/moderation/service";
 import { authorizeUrl, canManageGuild, exchangeCode, inviteUrl, randomToken, requireLogin, verifyCsrf } from "./auth";
@@ -33,8 +33,6 @@ Object.assign(MODULE_INFO, {
   backups: { name: "Sauvegardes", description: "Snapshots du serveur et templates partageables par code." },
 });
 
-/** Modules dont la page est ecrite a la main (les autres sont generees depuis leur schema). */
-const CUSTOM_PAGES = new Set(["moderation", "logs", "automod", "antiraid", "antinuke", "verification", "backups"]);
 
 export function moduleName(id: string): string {
   return modules.find((m) => m.id === id)?.name ?? MODULE_INFO[id]?.name ?? id;

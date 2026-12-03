@@ -21,6 +21,20 @@ export interface TranscriptMeta {
   answers: { question: string; answer: string }[];
 }
 
+export interface MentionLookup {
+  user(id: string): string | undefined;
+  role(id: string): string | undefined;
+  channel(id: string): string | undefined;
+}
+
+/** Remplace <@id>, <@!id>, <@&id> et <#id> par des noms lisibles (le transcript est lu hors de Discord). */
+export function resolveMentions(text: string, lookup: MentionLookup): string {
+  return text
+    .replace(/<@!?(\d{15,25})>/g, (raw, id: string) => `@${lookup.user(id) ?? "inconnu"}`)
+    .replace(/<@&(\d{15,25})>/g, (raw, id: string) => `@${lookup.role(id) ?? "rôle supprimé"}`)
+    .replace(/<#(\d{15,25})>/g, (raw, id: string) => `#${lookup.channel(id) ?? "salon supprimé"}`);
+}
+
 export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }

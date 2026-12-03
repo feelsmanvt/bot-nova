@@ -16,6 +16,7 @@ import { moduleConfig, registerModuleDefaults } from "../../core/guildConfig";
 import { registerStrings } from "../../i18n";
 import { contextFor } from "../../bot/context";
 import { COLORS, embed, errorEmbed, successEmbed } from "../../bot/embeds";
+import { disabledComponents } from "../../bot/components";
 import type { BotModule } from "../../bot/registry";
 import type { Command, ComponentHandler } from "../../bot/types";
 import { logCard, targetOf } from "../logs/card";
@@ -63,8 +64,8 @@ registerStrings({
     "apps.card": "📝 **Candidature #{id}** — {form}",
     "apps.accept": "Accepter",
     "apps.refuse": "Refuser",
-    "apps.accepted": "✅ Candidature #{id} acceptée par {user}.",
-    "apps.refused": "❌ Candidature #{id} refusée par {user}.",
+    "apps.accepted": "Candidature #{id} acceptée par {user}.",
+    "apps.refused": "Candidature #{id} refusée par {user}.",
     "apps.dm.accepted": "🎉 Ta candidature « {form} » sur **{server}** a été acceptée !",
     "apps.dm.refused": "Ta candidature « {form} » sur **{server}** n'a pas été retenue.",
     "apps.error.closed": "Ce formulaire est fermé.",
@@ -81,8 +82,8 @@ registerStrings({
     "apps.card": "📝 **Application #{id}** — {form}",
     "apps.accept": "Accept",
     "apps.refuse": "Refuse",
-    "apps.accepted": "✅ Application #{id} accepted by {user}.",
-    "apps.refused": "❌ Application #{id} refused by {user}.",
+    "apps.accepted": "Application #{id} accepted by {user}.",
+    "apps.refused": "Application #{id} refused by {user}.",
     "apps.dm.accepted": "🎉 Your \"{form}\" application on **{server}** was accepted!",
     "apps.dm.refused": "Your \"{form}\" application on **{server}** was not accepted.",
     "apps.error.closed": "This form is closed.",
@@ -99,8 +100,8 @@ registerStrings({
     "apps.card": "📝 **Candidatura #{id}** — {form}",
     "apps.accept": "Aceptar",
     "apps.refuse": "Rechazar",
-    "apps.accepted": "✅ Candidatura #{id} aceptada por {user}.",
-    "apps.refused": "❌ Candidatura #{id} rechazada por {user}.",
+    "apps.accepted": "Candidatura #{id} aceptada por {user}.",
+    "apps.refused": "Candidatura #{id} rechazada por {user}.",
     "apps.dm.accepted": "🎉 ¡Tu candidatura «{form}» en **{server}** ha sido aceptada!",
     "apps.dm.refused": "Tu candidatura «{form}» en **{server}** no ha sido aceptada.",
     "apps.error.closed": "Este formulario está cerrado.",
@@ -208,6 +209,8 @@ const component: ComponentHandler = {
       if (accept && form?.acceptRoleId && member && interaction.guild.roles.cache.get(form.acceptRoleId)?.editable) await member.roles.add(form.acceptRoleId, `Candidature #${app.id} acceptée`).catch(() => null);
       await member?.send(ctx.t(accept ? "apps.dm.accepted" : "apps.dm.refused", { form: form?.name ?? app.form_id, server: interaction.guild.name })).catch(() => null);
       await interaction.reply({ embeds: [(accept ? successEmbed : errorEmbed)(ctx.t(accept ? "apps.accepted" : "apps.refused", { id: app.id, user: `<@${interaction.user.id}>` }))] });
+      // La candidature est traitee : on fige ses boutons pour eviter les doubles clics.
+      await interaction.message.edit({ components: disabledComponents(interaction.message.components) as never }).catch(() => null);
     }
   },
 };

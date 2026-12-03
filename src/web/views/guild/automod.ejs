@@ -26,8 +26,7 @@
     ["caps", "Majuscules abusives", "Messages écrits en grande partie en majuscules."],
   ];
 %>
-<h1>AutoMod</h1>
-<p class="subtitle">Filtres automatiques et règles personnalisées. Les membres avec « Gérer les messages » ne sont jamais filtrés.</p>
+<%- include("../partials/moduleHeader", { headerId: "automod", headerTitle: "AutoMod", headerDescription: "Filtres automatiques et règles personnalisées. Les membres avec « Gérer les messages » ne sont jamais filtrés." }) %>
 
 <form method="post" action="/dashboard/<%= guild.id %>/automod">
   <input type="hidden" name="_csrf" value="<%= csrf %>" />

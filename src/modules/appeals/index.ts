@@ -4,6 +4,7 @@ import { moduleConfig, registerModuleDefaults } from "../../core/guildConfig";
 import { registerStrings } from "../../i18n";
 import { contextFor } from "../../bot/context";
 import { COLORS, errorEmbed, successEmbed } from "../../bot/embeds";
+import { disabledComponents } from "../../bot/components";
 import type { BotModule } from "../../bot/registry";
 import type { ComponentHandler } from "../../bot/types";
 import { logCard } from "../logs/card";
@@ -27,8 +28,8 @@ registerStrings({
     "appeal.card.title": "⚖️ **Appel #{id}** — {sanction}",
     "appeal.accept": "Accepter",
     "appeal.refuse": "Refuser",
-    "appeal.accepted": "✅ Appel #{id} accepté par {user} : sanction levée.",
-    "appeal.refused": "❌ Appel #{id} refusé par {user}.",
+    "appeal.accepted": "Appel #{id} accepté par {user} : sanction levée.",
+    "appeal.refused": "Appel #{id} refusé par {user}.",
     "appeal.dm.accepted": "✅ Ton appel sur **{server}** a été accepté : ta sanction est levée.{note}",
     "appeal.dm.refused": "❌ Ton appel sur **{server}** a été refusé.{note}",
     "appeal.reason": "Appel #{id} accepté",
@@ -43,8 +44,8 @@ registerStrings({
     "appeal.card.title": "⚖️ **Appeal #{id}** — {sanction}",
     "appeal.accept": "Accept",
     "appeal.refuse": "Refuse",
-    "appeal.accepted": "✅ Appeal #{id} accepted by {user}: sanction lifted.",
-    "appeal.refused": "❌ Appeal #{id} refused by {user}.",
+    "appeal.accepted": "Appeal #{id} accepted by {user}: sanction lifted.",
+    "appeal.refused": "Appeal #{id} refused by {user}.",
     "appeal.dm.accepted": "✅ Your appeal on **{server}** was accepted: your sanction is lifted.{note}",
     "appeal.dm.refused": "❌ Your appeal on **{server}** was refused.{note}",
     "appeal.reason": "Appeal #{id} accepted",
@@ -59,8 +60,8 @@ registerStrings({
     "appeal.card.title": "⚖️ **Apelación #{id}** — {sanction}",
     "appeal.accept": "Aceptar",
     "appeal.refuse": "Rechazar",
-    "appeal.accepted": "✅ Apelación #{id} aceptada por {user}: sanción retirada.",
-    "appeal.refused": "❌ Apelación #{id} rechazada por {user}.",
+    "appeal.accepted": "Apelación #{id} aceptada por {user}: sanción retirada.",
+    "appeal.refused": "Apelación #{id} rechazada por {user}.",
     "appeal.dm.accepted": "✅ Tu apelación en **{server}** fue aceptada: tu sanción se ha retirado.{note}",
     "appeal.dm.refused": "❌ Tu apelación en **{server}** fue rechazada.{note}",
     "appeal.reason": "Apelación #{id} aceptada",
@@ -178,7 +179,9 @@ const component: ComponentHandler = {
       const accept = decision === "accept";
       const ok = await decideAppeal(interaction.guild, id, accept, interaction.user.id, interaction.fields.getTextInputValue("note") || null);
       if (!ok) return interaction.reply({ embeds: [errorEmbed(ctx.t("appeal.error.handled"))], flags: MessageFlags.Ephemeral });
-      await interaction.reply({ embeds: [successEmbed(ctx.t(accept ? "appeal.accepted" : "appeal.refused", { id, user: `<@${interaction.user.id}>` }))] });
+      await interaction.reply({ embeds: [(accept ? successEmbed : errorEmbed)(ctx.t(accept ? "appeal.accepted" : "appeal.refused", { id, user: `<@${interaction.user.id}>` }))] });
+      // L'appel est traite : on fige les boutons de la carte d'origine.
+      if (interaction.message) await interaction.message.edit({ components: disabledComponents(interaction.message.components) as never }).catch(() => null);
     }
   },
 };

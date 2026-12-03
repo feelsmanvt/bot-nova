@@ -1,4 +1,4 @@
-import { ChannelType, GuildVerificationLevel, PermissionFlagsBits, type Guild, type GuildBasedChannel, type PermissionOverwrites } from "discord.js";
+import { ChannelType, GuildVerificationLevel, OverwriteType, PermissionFlagsBits, Routes, type Guild, type GuildBasedChannel, type PermissionOverwrites } from "discord.js";
 import { db } from "../../db";
 import { logger } from "../../core/logger";
 
@@ -12,7 +12,27 @@ export function overwriteState(overwrite: Pick<PermissionOverwrites, "allow" | "
   return "neutral";
 }
 
-const stateToValue = (s: OverwriteState): boolean | null => (s === "allow" ? true : s === "deny" ? false : null);
+const LOCK_FLAGS = {
+  send: PermissionFlagsBits.SendMessages,
+  threads: PermissionFlagsBits.SendMessagesInThreads,
+  create: PermissionFlagsBits.CreatePublicThreads,
+} as const;
+const LOCK_MASK = LOCK_FLAGS.send | LOCK_FLAGS.threads | LOCK_FLAGS.create;
+
+/**
+ * Permissions @everyone a remettre au deverrouillage : on part de l'etat verrouille, on retire les trois
+ * permissions touchees par le lockdown puis on remet leur etat d'avant. Les autres permissions du salon
+ * (ajoutees pendant le raid ou deja la) restent intactes. Resultat 0/0 = l'override doit disparaitre.
+ */
+export function restoredBits(current: { allow: bigint; deny: bigint }, prev: Record<keyof typeof LOCK_FLAGS, OverwriteState>): { allow: bigint; deny: bigint } {
+  let allow = current.allow & ~LOCK_MASK;
+  let deny = current.deny & ~LOCK_MASK;
+  for (const key of Object.keys(LOCK_FLAGS) as (keyof typeof LOCK_FLAGS)[]) {
+    if (prev[key] === "allow") allow |= LOCK_FLAGS[key];
+    if (prev[key] === "deny") deny |= LOCK_FLAGS[key];
+  }
+  return { allow, deny };
+}
 
 function lockable(channel: GuildBasedChannel): channel is Extract<GuildBasedChannel, { permissionOverwrites: unknown }> & { type: ChannelType } {
   return [ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildForum, ChannelType.GuildMedia].includes(channel.type) && "permissionOverwrites" in channel;
@@ -81,12 +101,20 @@ export async function unlockChannels(guild: Guild, reason: string): Promise<numb
     const channel = guild.channels.cache.get(row.channel_id);
     if (channel && lockable(channel)) {
       const prev = JSON.parse(row.previous) as Record<"send" | "threads" | "create", OverwriteState>;
+      const everyone = guild.roles.everyone.id;
+      const current = channel.permissionOverwrites.cache.get(everyone);
+      const next = restoredBits({ allow: current?.allow.bitfield ?? 0n, deny: current?.deny.bitfield ?? 0n }, prev);
       try {
-        await channel.permissionOverwrites.edit(
-          guild.roles.everyone.id,
-          { SendMessages: stateToValue(prev.send), SendMessagesInThreads: stateToValue(prev.threads), CreatePublicThreads: stateToValue(prev.create) },
-          { reason },
-        );
+        // Un seul appel REST, sans relire le cache (mis a jour plus tard par la Gateway) :
+        // override vide -> on le supprime pour que le salon se resynchronise avec sa categorie.
+        if (next.allow === 0n && next.deny === 0n) {
+          if (current) await guild.client.rest.delete(Routes.channelPermission(channel.id, everyone), { reason });
+        } else {
+          await guild.client.rest.put(Routes.channelPermission(channel.id, everyone), {
+            body: { type: OverwriteType.Role, allow: next.allow.toString(), deny: next.deny.toString() },
+            reason,
+          });
+        }
         unlocked++;
       } catch (err) {
         logger.warn(`Deverrouillage impossible sur #${channel.name} :`, (err as Error).message);

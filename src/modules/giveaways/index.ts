@@ -38,6 +38,7 @@ registerStrings({
     "gw.left": "Tu ne participes plus à ce giveaway.",
     "gw.ended": "🎉 Terminé ! Gagnant(s) : {winners}",
     "gw.noWinner": "Terminé : aucun participant éligible.",
+    "gw.rerollEmpty": "Aucun autre participant éligible pour un nouveau tirage.",
     "gw.announce": "🎉 Félicitations {winners} ! Vous gagnez **{prize}** !",
     "gw.created": "Giveaway #{id} lancé dans {channel}.",
     "gw.rerolled": "Nouveau tirage : {winners}",
@@ -62,6 +63,7 @@ registerStrings({
     "gw.left": "You left this giveaway.",
     "gw.ended": "🎉 Ended! Winner(s): {winners}",
     "gw.noWinner": "Ended: no eligible entrants.",
+    "gw.rerollEmpty": "No other eligible entrant for a new draw.",
     "gw.announce": "🎉 Congratulations {winners}! You won **{prize}**!",
     "gw.created": "Giveaway #{id} started in {channel}.",
     "gw.rerolled": "New draw: {winners}",
@@ -86,6 +88,7 @@ registerStrings({
     "gw.left": "Ya no participas en este sorteo.",
     "gw.ended": "🎉 ¡Terminado! Ganador(es): {winners}",
     "gw.noWinner": "Terminado: ningún participante válido.",
+    "gw.rerollEmpty": "No hay otro participante válido para un nuevo sorteo.",
     "gw.announce": "🎉 ¡Felicidades {winners}! Ganáis **{prize}**.",
     "gw.created": "Sorteo #{id} iniciado en {channel}.",
     "gw.rerolled": "Nuevo sorteo: {winners}",
@@ -175,6 +178,8 @@ export async function endGiveaway(guild: Guild, id: number, reroll = false): Pro
   }
   const previous = JSON.parse(g.winner_ids) as string[];
   const winners = drawWinners(eligible, reroll ? Math.max(1, Math.min(g.winners, eligible.length - 0)) : g.winners, reroll ? previous : []);
+  // Reroll sans nouveau gagnant : on garde les gagnants actuels, sinon ils redeviendraient eligibles au reroll suivant.
+  if (reroll && !winners.length) return [];
   db().prepare("UPDATE giveaways SET ended = 1, winner_ids = ? WHERE id = ?").run(JSON.stringify(winners), id);
   cancelTasks(END_TASK, guild.id, (p) => p.id === id);
   const updated = getGiveaway(guild.id, id)!;
@@ -248,8 +253,11 @@ const command: Command = {
     if (sub === "fin" && g.ended) return interaction.reply({ embeds: [errorEmbed(ctx.t("gw.error.ended"))], ...ephemeral });
     if (sub === "reroll" && !g.ended) return interaction.reply({ embeds: [errorEmbed(ctx.t("gw.error.notEnded"))], ...ephemeral });
     await interaction.deferReply(ephemeral);
-    const winners = await endGiveaway(interaction.guild, id, sub === "reroll");
-    return interaction.editReply({ embeds: [successEmbed(winners.length ? ctx.t("gw.ended", { winners: winners.map((w) => `<@${w}>`).join(", ") }) : ctx.t("gw.noWinner"))] });
+    const reroll = sub === "reroll";
+    const winners = await endGiveaway(interaction.guild, id, reroll);
+    const list = winners.map((w) => `<@${w}>`).join(", ");
+    if (!winners.length) return interaction.editReply({ embeds: [errorEmbed(ctx.t(reroll ? "gw.rerollEmpty" : "gw.noWinner"))] });
+    return interaction.editReply({ embeds: [successEmbed(ctx.t(reroll ? "gw.rerolled" : "gw.ended", { winners: list }))] });
   },
 };
 
