@@ -1,4 +1,4 @@
-import { SlashCommandBuilder, type Message } from "discord.js";
+import { PermissionFlagsBits, SlashCommandBuilder, type Message } from "discord.js";
 import { db } from "../../db";
 import { isModuleEnabled, moduleConfig, registerModuleDefaults } from "../../core/guildConfig";
 import { cancelTasks, registerTaskHandler, scheduleTask } from "../../core/scheduler";
@@ -14,6 +14,13 @@ import { levelsFormula } from "../levels/formula";
 import { progressQuest } from "../quests/service";
 
 export const DISBOARD_ID = "302050872383242240";
+export const DISCORDPLACE_ID = "1283493009887068282";
+
+/** Services de bump reconnus : texte de confirmation, et texte d'attente a ignorer. */
+export const BUMP_SERVICES: Record<string, { name: string; ok: RegExp; wait: RegExp }> = {
+  [DISBOARD_ID]: { name: "DISBOARD", ok: /bump (done|effectu[ée])|:thumbsup:|👍|bumped/, wait: /please wait|attend|cooldown|veuillez patienter/ },
+  [DISCORDPLACE_ID]: { name: "DiscordPlace", ok: /bump[ée] par|bumped by/, wait: /tu pourras|you can bump|patiente|please wait|cooldown/ },
+};
 export const REMINDER_TASK = "bump.reminder";
 const TWO_HOURS = 2 * 60 * 60 * 1000;
 
@@ -38,18 +45,33 @@ registerModuleDefaults("bump", {
 } satisfies BumpConfig);
 
 registerStrings({
-  fr: { "module.bump": "Bump", "bump.top.title": "🏆 Classement des bumpeurs", "bump.top.empty": "Personne n'a encore bumpé.", "bump.top.line": "{medal} <@{user}> — **{count}** bump(s)", "bump.reward": "+{coins} pièces · +{xp} XP" },
-  en: { "module.bump": "Bump", "bump.top.title": "🏆 Top bumpers", "bump.top.empty": "Nobody has bumped yet.", "bump.top.line": "{medal} <@{user}> — **{count}** bump(s)", "bump.reward": "+{coins} coins · +{xp} XP" },
-  es: { "module.bump": "Bump", "bump.top.title": "🏆 Clasificación de bumpers", "bump.top.empty": "Nadie ha hecho bump todavía.", "bump.top.line": "{medal} <@{user}> — **{count}** bump(s)", "bump.reward": "+{coins} monedas · +{xp} XP" },
+  fr: { "module.bump": "Bump", "bump.top.title": "🏆 Classement des bumpeurs", "bump.top.empty": "Personne n'a encore bumpé.", "bump.top.line": "{medal} <@{user}> — **{count}** bump(s)", "bump.reward": "+{coins} pièces · +{xp} XP", "bump.blind": "Nocturne ne voit pas ce salon : il ne peut pas y détecter les bumps. Donne-lui « Voir le salon » et « Voir les anciens messages » ici." },
+  en: { "module.bump": "Bump", "bump.top.title": "🏆 Top bumpers", "bump.top.empty": "Nobody has bumped yet.", "bump.top.line": "{medal} <@{user}> — **{count}** bump(s)", "bump.reward": "+{coins} coins · +{xp} XP", "bump.blind": "Nocturne cannot see this channel, so it cannot detect bumps here. Give it \"View Channel\" and \"Read Message History\" here." },
+  es: { "module.bump": "Bump", "bump.top.title": "🏆 Clasificación de bumpers", "bump.top.empty": "Nadie ha hecho bump todavía.", "bump.top.line": "{medal} <@{user}> — **{count}** bump(s)", "bump.reward": "+{coins} monedas · +{xp} XP", "bump.blind": "Nocturne no ve este canal, así que no puede detectar los bumps aquí. Dale «Ver canal» y «Ver historial de mensajes» aquí." },
 });
 
-/** Un message de Disboard confirme un bump s'il contient l'embed de succes. */
-export function isBumpConfirmation(message: Pick<Message, "author" | "embeds">): boolean {
-  if (message.author.id !== DISBOARD_ID) return false;
-  const e = message.embeds[0];
-  const text = `${e?.description ?? ""} ${e?.title ?? ""}`.toLowerCase();
-  return /bump (done|effectué|effectue)|:thumbsup:|👍|bumped/.test(text) && !/please wait|attend|cooldown|veuillez patienter/.test(text);
+/** Service (DISBOARD, DiscordPlace) dont ce message confirme un bump, sinon null. */
+export function bumpService(message: Pick<Message, "author" | "embeds">): string | null {
+  const service = BUMP_SERVICES[message.author?.id ?? ""];
+  if (!service) return null;
+  const text = message.embeds.map((e) => `${e.title ?? ""} ${e.description ?? ""}`).join(" ").normalize("NFC").toLowerCase();
+  return service.ok.test(text) && !service.wait.test(text) ? service.name : null;
 }
+
+/** Un message confirme-t-il un bump (DISBOARD ou DiscordPlace) ? */
+export function isBumpConfirmation(message: Pick<Message, "author" | "embeds">): boolean {
+  return bumpService(message) !== null;
+}
+
+/** Auteur du bump : membre qui a lance /bump, sinon mention « Bumpe par <@id> » de l'embed. */
+export function bumperOf(message: Pick<Message, "embeds"> & { interactionMetadata?: { user: { id: string } } | null }): string | null {
+  if (message.interactionMetadata?.user.id) return message.interactionMetadata.user.id;
+  const text = message.embeds.map((e) => e.description ?? "").join(" ");
+  return text.match(/bump(?:é|e|ed) (?:par|by) <@!?(\d{17,20})>/i)?.[1] ?? null;
+}
+
+/** Messages deja comptes : DISBOARD envoie souvent sa reponse puis la modifie (pas de double comptage). */
+const counted = new Set<string>();
 
 export function recordBump(guildId: string, userId: string, at = Date.now()): number {
   db()
@@ -66,9 +88,13 @@ export function topBumpers(guildId: string, limit = 10): { userId: string; count
 }
 
 async function onMessage(message: Message): Promise<void> {
-  if (!message.inGuild() || !isBumpConfirmation(message) || !isModuleEnabled(message.guildId, "bump")) return;
-  const userId = message.interactionMetadata?.user.id;
+  if (!message.inGuild()) return;
+  const service = bumpService(message);
+  if (!service || counted.has(message.id) || !isModuleEnabled(message.guildId, "bump")) return;
+  const userId = bumperOf(message);
   if (!userId) return;
+  counted.add(message.id);
+  if (counted.size > 500) counted.delete(counted.values().next().value as string);
   const cfg = moduleConfig<BumpConfig>(message.guildId, "bump");
   const { t } = contextFor(message.guildId);
   const count = recordBump(message.guildId, userId);
@@ -80,9 +106,9 @@ async function onMessage(message: Message): Promise<void> {
   const reward = cfg.rewardCoins || cfg.rewardXp ? `\n-# ${t("bump.reward", { coins: cfg.rewardCoins, xp: cfg.rewardXp })}` : "";
   await message.channel.send({ embeds: [embed(COLORS.success).setDescription(text + reward)], allowedMentions: { parse: [] } }).catch(() => null);
 
-  // Rappel persistant : survit a un redemarrage du bot.
-  cancelTasks(REMINDER_TASK, message.guildId, () => true);
-  scheduleTask(REMINDER_TASK, message.guildId, Date.now() + TWO_HOURS, { channelId: cfg.reminderChannelId ?? message.channelId });
+  // Rappel persistant (un par service) : survit a un redemarrage du bot.
+  cancelTasks(REMINDER_TASK, message.guildId, (p) => !p.service || p.service === service);
+  scheduleTask(REMINDER_TASK, message.guildId, Date.now() + TWO_HOURS, { channelId: cfg.reminderChannelId ?? message.channelId, service });
 
   // Role "Top bumpeur" : donne au premier du classement.
   if (cfg.topRoleId) {
@@ -102,17 +128,31 @@ const ranking: Command = {
   async execute(interaction, ctx) {
     const medals = ["🥇", "🥈", "🥉"];
     const lines = topBumpers(interaction.guildId).map((r, i) => ctx.t("bump.top.line", { medal: medals[i] ?? `**${i + 1}.**`, user: r.userId, count: r.count }));
-    await interaction.reply({ embeds: [embed().setTitle(ctx.t("bump.top.title")).setDescription(lines.join("\n") || ctx.t("bump.top.empty"))], allowedMentions: { parse: [] } });
+    const e = embed().setTitle(ctx.t("bump.top.title")).setDescription(lines.join("\n") || ctx.t("bump.top.empty"));
+    // Une commande slash marche meme dans un salon invisible pour le bot, mais les bumps n'y sont pas detectes.
+    const perms = interaction.appPermissions;
+    if (!perms.has(PermissionFlagsBits.ViewChannel) || !perms.has(PermissionFlagsBits.ReadMessageHistory)) e.addFields({ name: "⚠️", value: ctx.t("bump.blind") });
+    await interaction.reply({ embeds: [e], allowedMentions: { parse: [] } });
   },
 };
 
 export const bumpModule: BotModule = {
   id: "bump",
   name: "Bump",
-  description: "Détection des bumps Disboard, remerciement, rappel 2 h, classement et récompenses.",
+  description: "Détection des bumps DISBOARD et DiscordPlace, remerciement, rappel 2 h, classement et récompenses.",
   toggleable: true,
   commands: [ranking],
-  events: [defineEvent({ event: "messageCreate", run: (_c, message) => onMessage(message) })],
+  events: [
+    defineEvent({ event: "messageCreate", run: (_c, message) => onMessage(message) }),
+    // DISBOARD repond d'abord « reflechit... » puis modifie le message avec « Bump effectue ! ».
+    defineEvent({
+      event: "messageUpdate",
+      run: async (_c, _old, updated) => {
+        const message = updated.partial ? await updated.fetch().catch(() => null) : updated;
+        if (message) await onMessage(message as Message);
+      },
+    }),
+  ],
   setup() {
     registerTaskHandler(REMINDER_TASK, async (task) => {
       const guild = getClient()?.guilds.cache.get(task.guildId);
@@ -123,14 +163,14 @@ export const bumpModule: BotModule = {
       if (!channel?.isTextBased()) return;
       await channel.send({
         content: cfg.reminderRoleId ? `<@&${cfg.reminderRoleId}>` : undefined,
-        embeds: [embed().setDescription(cfg.reminder)],
+        embeds: [embed().setDescription(task.payload.service ? `${cfg.reminder}\n-# ${task.payload.service}` : cfg.reminder)],
         allowedMentions: { roles: cfg.reminderRoleId ? [cfg.reminderRoleId] : [] },
       });
     });
   },
   settings: {
     title: "Bump Disboard",
-    description: "Nocturne repère la confirmation de Disboard après <code>/bump</code>, remercie le membre et rappelle 2 h plus tard. Classement : <code>/bump-classement</code>.",
+    description: "Nocturne repère la confirmation de DISBOARD et de DiscordPlace après <code>/bump</code>, remercie le membre et rappelle 2 h plus tard (un rappel par service). Classement : <code>/bump-classement</code>.",
     fields: [
       { key: "thanks", type: "textarea", label: "Message de remerciement", hint: "{user} = membre, {count} = ses bumps au total" },
       { key: "reminder", type: "textarea", label: "Message de rappel (2 h après le dernier bump)" },
