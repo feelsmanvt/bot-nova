@@ -472,3 +472,19 @@ test("filtres avec / sans : regle commune", async () => {
   assert.equal(passesFilter(["r1"], ["r1"], undefined, "include"), true);
   assert.equal(filterMode("autre", "include"), "include");
 });
+
+test("/embed : couleur, texte, lien de message et embed construit", async () => {
+  const { parseHexColor, optionText, parseMessageRef, buildCustomEmbed } = await import("../src/modules/core/embedCommand");
+  assert.equal(parseHexColor("8B1A4A"), 0x8b1a4a);
+  assert.equal(parseHexColor("#8b1a4a"), 0x8b1a4a);
+  assert.equal(parseHexColor("rouge"), null);
+  assert.equal(optionText("SALUT !!\\nVIP <:say_fleche:1576676109767016528>"), "SALUT !!\nVIP <:say_fleche:1576676109767016528>");
+  assert.deepEqual(parseMessageRef("https://discord.com/channels/1576574084551016500/1576693973097906356/1578173714309193740"), { channelId: "1576693973097906356", messageId: "1578173714309193740" });
+  assert.deepEqual(parseMessageRef("1578173714309193740"), { channelId: null, messageId: "1578173714309193740" });
+  assert.equal(parseMessageRef("n'importe quoi"), null);
+  const e = buildCustomEmbed({ color: 0x8b1a4a, title: "", description: "Texte", image: "http://non-https", thumbnail: "https://cdn/x.png", footer: "" }).toJSON();
+  assert.equal(e.color, 0x8b1a4a);
+  assert.equal(e.description, "Texte");
+  assert.equal(e.image, undefined);
+  assert.deepEqual(e.thumbnail, { url: "https://cdn/x.png" });
+});

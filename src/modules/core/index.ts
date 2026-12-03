@@ -10,6 +10,7 @@ import { handleInteraction } from "../../bot/interactions";
 import type { BotModule } from "../../bot/registry";
 import { commands } from "../../bot/registry";
 import { defineEvent, type Command } from "../../bot/types";
+import { embedCommand, embedModal } from "./embedCommand";
 
 const ping: Command = {
   module: "core",
@@ -75,7 +76,8 @@ const dashboard: Command = {
 export const coreModule: BotModule = {
   id: "core",
   toggleable: false,
-  commands: [ping, aide, langue, dashboard],
+  commands: [ping, aide, langue, dashboard, embedCommand],
+  components: [embedModal],
   events: [
     defineEvent({
       event: "clientReady",
