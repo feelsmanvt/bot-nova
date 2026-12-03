@@ -5,13 +5,11 @@ import {
   ButtonStyle,
   ChannelType,
   MessageFlags,
-  ModalBuilder,
   PermissionFlagsBits,
   SlashCommandBuilder,
-  TextInputBuilder,
-  TextInputStyle,
   type Guild,
   type GuildMember,
+  type Message,
 } from "discord.js";
 import { config } from "../../config";
 import { getGuildConfig, isModuleEnabled } from "../../core/guildConfig";
@@ -23,15 +21,19 @@ import type { BotModule } from "../../bot/registry";
 import { defineEvent, type Command, type CommandContext, type ComponentHandler } from "../../bot/types";
 import { logCard, targetOf } from "../logs/card";
 import { sendLogCard } from "../logs/send";
-import { codeMatches, randomCode, renderCaptcha } from "./captcha";
+import { judgeAnswer, renderCaptcha, uniqueCode, type PendingCaptcha } from "./captcha";
 import { createVerifyToken } from "./token";
 
 export const KICK_TASK = "verification.kick";
 const MAX_ATTEMPTS = 3;
 const CAPTCHA_TTL = 5 * 60 * 1000;
 
-/** Captchas en cours : `${guildId}:${userId}` -> code attendu. */
-const pending = new Map<string, { code: string; expires: number; attempts: number }>();
+/**
+ * Captchas en cours : `${guildId}:${userId}` -> code attendu. `reply` envoie un message ephemere au membre
+ * (suivi de l'interaction du bouton, valable 15 min) : le resultat reste prive, le salon reste vide.
+ */
+const pending = new Map<string, PendingCaptcha & { reply: (text: string, ok: boolean) => Promise<unknown> }>();
+const NOTICE_MS = 6000;
 
 export function isVerified(member: GuildMember): boolean {
   const roleId = getGuildConfig(member.guild.id).verification.verifiedRoleId;
@@ -116,47 +118,52 @@ const component: ComponentHandler = {
         const row = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(url).setLabel(ctx.t("verify.web.open")));
         return interaction.reply({ embeds: [embed().setDescription(ctx.t("verify.web.prompt"))], components: [row], flags: MessageFlags.Ephemeral });
       }
-      const code = randomCode();
-      pending.set(key, { code, expires: Date.now() + CAPTCHA_TTL, attempts: 0 });
+      // Un code propre a ce membre (jamais identique a un captcha en attente sur le serveur).
+      const taken = [...pending.entries()].filter(([k]) => k.startsWith(`${interaction.guildId}:`)).map(([, v]) => v.code);
+      const code = uniqueCode(taken);
+      pending.set(key, {
+        code,
+        expires: Date.now() + CAPTCHA_TTL,
+        attempts: 0,
+        reply: (text, ok) => interaction.followUp({ embeds: [ok ? successEmbed(text) : errorEmbed(text)], flags: MessageFlags.Ephemeral }),
+      });
       const file = new AttachmentBuilder(renderCaptcha(code), { name: "captcha.png" });
-      const row = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId("verify:answer").setLabel(ctx.t("verify.captcha.enter")).setStyle(ButtonStyle.Primary));
+      const channel = cfg.channelId ? `<#${cfg.channelId}>` : ctx.t("verify.captcha.thisChannel");
       return interaction.reply({
-        embeds: [embed().setDescription(ctx.t("verify.captcha.prompt")).setImage("attachment://captcha.png")],
+        embeds: [embed().setDescription(ctx.t("verify.captcha.prompt", { channel })).setImage("attachment://captcha.png")],
         files: [file],
-        components: [row],
         flags: MessageFlags.Ephemeral,
       });
     }
-
-    if (step === "answer" && interaction.isButton()) {
-      const modal = new ModalBuilder()
-        .setCustomId("verify:submit")
-        .setTitle(ctx.t("verify.captcha.modalTitle"))
-        .addComponents(
-          new ActionRowBuilder<TextInputBuilder>().addComponents(
-            new TextInputBuilder().setCustomId("code").setLabel(ctx.t("verify.captcha.label")).setStyle(TextInputStyle.Short).setMinLength(4).setMaxLength(10).setRequired(true),
-          ),
-        );
-      return interaction.showModal(modal);
-    }
-
-    if (step === "submit" && interaction.isModalSubmit()) {
-      const entry = pending.get(key);
-      if (!entry || entry.expires < Date.now()) {
-        pending.delete(key);
-        return interaction.reply({ embeds: [errorEmbed(ctx.t("verify.captcha.expired"))], flags: MessageFlags.Ephemeral });
-      }
-      if (!codeMatches(entry.code, interaction.fields.getTextInputValue("code"))) {
-        entry.attempts++;
-        if (entry.attempts >= MAX_ATTEMPTS) pending.delete(key);
-        const left = MAX_ATTEMPTS - entry.attempts;
-        return interaction.reply({ embeds: [errorEmbed(left > 0 ? ctx.t("verify.captcha.wrong", { left }) : ctx.t("verify.captcha.tooMany"))], flags: MessageFlags.Ephemeral });
-      }
-      const result = await grantVerification(interaction.guild, interaction.user.id);
-      return interaction.reply({ embeds: [resultMessage(result, ctx.t)], flags: MessageFlags.Ephemeral });
-    }
   },
 };
+
+/** Rappel public bref, supprime apres quelques secondes (le salon de verification reste propre). */
+async function briefNotice(message: Message<true>, text: string): Promise<void> {
+  const notice = await message.channel.send({ content: text, allowedMentions: { users: [message.author.id] } }).catch(() => null);
+  if (notice) setTimeout(() => void notice.delete().catch(() => null), NOTICE_MS);
+}
+
+/** Code ecrit dans le salon de verification : le message est supprime, la reponse arrive en prive. */
+async function onChatAnswer(message: Message<true>): Promise<void> {
+  const cfg = getGuildConfig(message.guildId).verification;
+  if (cfg.mode !== "captcha" || message.channelId !== cfg.channelId || !isModuleEnabled(message.guildId, "verification")) return;
+  const key = `${message.guildId}:${message.author.id}`;
+  const entry = pending.get(key);
+  // Sans captcha en cours, le staff peut ecrire normalement dans le salon.
+  if (!entry && message.member?.permissions.has(PermissionFlagsBits.ManageMessages)) return;
+  await message.delete().catch(() => null);
+  const { t } = contextFor(message.guildId);
+  const { verdict, left } = judgeAnswer(entry, message.content, MAX_ATTEMPTS);
+  if (verdict === "none") return briefNotice(message, t("verify.captcha.first", { user: `<@${message.author.id}>` }));
+  if (verdict !== "ok" && verdict !== "wrong") pending.delete(key);
+  if (verdict === "expired") return void (await entry!.reply(t("verify.captcha.expired"), false).catch(() => null));
+  if (verdict === "wrong") return void (await entry!.reply(t("verify.captcha.wrong", { left }), false).catch(() => null));
+  if (verdict === "tooMany") return void (await entry!.reply(t("verify.captcha.tooMany"), false).catch(() => null));
+  const result = await grantVerification(message.guild, message.author.id);
+  const text = result === "ok" ? t("verify.success") : result === "already" ? t("verify.already") : t("verify.misconfigured");
+  await entry!.reply(text, result === "ok" || result === "already").catch(() => briefNotice(message, `<@${message.author.id}> ${text}`));
+}
 
 export const verificationModule: BotModule = {
   id: "verification",
@@ -164,6 +171,13 @@ export const verificationModule: BotModule = {
   commands: [command],
   components: [component],
   events: [
+    defineEvent({
+      event: "messageCreate",
+      async run(_c, message) {
+        if (!message.inGuild() || message.author.bot) return;
+        await onChatAnswer(message);
+      },
+    }),
     defineEvent({
       event: "guildMemberAdd",
       async run(_c, member) {

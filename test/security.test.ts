@@ -215,3 +215,22 @@ test("configuration automatique : detection des roles de staff", async () => {
   ];
   assert.deepEqual(staffRoleIds(roles, "everyone"), ["admin", "modo"]);
 });
+
+test("captcha : codes uniques et reponse ecrite dans le salon", async () => {
+  const { uniqueCode, judgeAnswer, randomCode } = await import("../src/modules/verification/captcha");
+  // Le nouveau code ne reprend jamais un code deja en attente.
+  const taken = new Set<string>();
+  for (let i = 0; i < 200; i++) taken.add(randomCode());
+  const code = uniqueCode(taken);
+  assert.equal(taken.has(code), false);
+  assert.match(code, /^[A-HJ-NP-Z2-9]{6}$/);
+
+  const now = 1_000;
+  assert.deepEqual(judgeAnswer(undefined, "ABC", 3, now), { verdict: "none", left: 0 });
+  assert.deepEqual(judgeAnswer({ code: "ABC234", expires: now - 1, attempts: 0 }, "ABC234", 3, now), { verdict: "expired", left: 0 });
+  const entry = { code: "ABC234", expires: now + 60_000, attempts: 0 };
+  assert.deepEqual(judgeAnswer(entry, "zzz", 3, now), { verdict: "wrong", left: 2 });
+  assert.deepEqual(judgeAnswer(entry, " abc 234 ", 3, now), { verdict: "ok", left: 2 });
+  assert.deepEqual(judgeAnswer(entry, "x", 3, now), { verdict: "wrong", left: 1 });
+  assert.deepEqual(judgeAnswer(entry, "y", 3, now), { verdict: "tooMany", left: 0 });
+});
