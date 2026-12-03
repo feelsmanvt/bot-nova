@@ -21,7 +21,7 @@ import type { SuggestionsConfig } from "../modules/suggestions";
 import type { WelcomeConfig } from "../modules/welcome";
 import { applicationsPanel, type ApplicationsConfig } from "../modules/applications";
 import { ticketPanel, type TicketsConfig } from "../modules/tickets";
-import { verificationPanel } from "../modules/verification";
+import { gateAllChannels, verificationPanel } from "../modules/verification";
 
 export interface SetupReport {
   created: string[];
@@ -167,8 +167,14 @@ const SETUPS: Record<string, Setup> = {
       await ch.send(verificationPanel(guild, contextFor(guild.id)));
       report.configured.push(`panneau publié dans #${ch.name}`);
     }
+    // Blocage : les arrivants recoivent « Non verifie », qui ne voit que le salon de verification.
+    // Les membres deja presents n'ont pas ce role : ils gardent leur acces.
+    const unverified = await ensureRole(guild, report, cfg.unverifiedRoleId, "Non vérifié");
+    updateGuildConfig(guild.id, { verification: { unverifiedRoleId: unverified.id } });
+    const changed = await gateAllChannels(guild, unverified.id, ch.id);
+    report.configured.push(`à l'arrivée : rôle @${unverified.name}, qui ne voit que #${ch.name} (${changed} salon(s) mis à jour)`);
     report.notes.push(
-      `Les membres déjà présents n'ont pas le rôle @${role.name}. Pour réserver le serveur aux membres vérifiés, retire « Voir les salons » à @everyone et donne-le à @${role.name} (après l'avoir donné aux membres actuels).`,
+      `Les membres déjà présents gardent leur accès. Un rôle qui donne explicitement « Voir le salon » à un arrivant (rôle automatique par exemple) passe outre le blocage : donne ces rôles après la vérification.`,
     );
   },
 

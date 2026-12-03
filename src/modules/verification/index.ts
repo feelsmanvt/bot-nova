@@ -8,10 +8,12 @@ import {
   PermissionFlagsBits,
   SlashCommandBuilder,
   type Guild,
+  type GuildBasedChannel,
   type GuildMember,
   type Message,
 } from "discord.js";
 import { config } from "../../config";
+import { logger } from "../../core/logger";
 import { getGuildConfig, isModuleEnabled } from "../../core/guildConfig";
 import { cancelTasks, registerTaskHandler, scheduleTask } from "../../core/scheduler";
 import { getClient } from "../../bot/clientRef";
@@ -54,6 +56,41 @@ export async function grantVerification(guild: Guild, userId: string): Promise<"
   pending.delete(`${guild.id}:${userId}`);
   await sendLogCard(guild, "members", logCard({ target: targetOf(member.user), color: COLORS.success, headline: t("verify.log", { user: `<@${userId}>`, mode: t(`verify.mode.${cfg.mode}`) }), footer: [] }));
   return "ok";
+}
+
+/** Salons concernes par le blocage : tout sauf les fils (categories, texte, vocal, annonces, forums, scenes). */
+function gateable(channel: GuildBasedChannel): channel is Extract<GuildBasedChannel, { permissionOverwrites: unknown }> {
+  return !channel.isThread() && "permissionOverwrites" in channel;
+}
+
+/**
+ * Cache un salon au role « non verifie » (sauf le salon de verification, ou il doit voir et ecrire).
+ * Retourne vrai si une permission a ete ajoutee.
+ */
+export async function gateChannel(channel: GuildBasedChannel, unverifiedRoleId: string, verifyChannelId: string | null): Promise<boolean> {
+  if (!gateable(channel) || !channel.manageable) return false;
+  const reason = "Vérification : salons cachés aux membres non vérifiés";
+  if (channel.id === verifyChannelId) {
+    await channel.permissionOverwrites.edit(unverifiedRoleId, { ViewChannel: true, ReadMessageHistory: true, SendMessages: true }, { reason });
+    return true;
+  }
+  const current = channel.permissionOverwrites.cache.get(unverifiedRoleId);
+  if (current?.deny.has(PermissionFlagsBits.ViewChannel)) return false;
+  await channel.permissionOverwrites.edit(unverifiedRoleId, { ViewChannel: false }, { reason });
+  return true;
+}
+
+/** Applique le blocage a tous les salons du serveur. Retourne le nombre de salons modifies. */
+export async function gateAllChannels(guild: Guild, unverifiedRoleId: string, verifyChannelId: string | null): Promise<number> {
+  let changed = 0;
+  for (const channel of guild.channels.cache.values()) {
+    try {
+      if (await gateChannel(channel, unverifiedRoleId, verifyChannelId)) changed++;
+    } catch (err) {
+      logger.warn(`Blocage de vérification impossible sur #${channel.name} :`, (err as Error).message);
+    }
+  }
+  return changed;
 }
 
 function resultMessage(result: Awaited<ReturnType<typeof grantVerification>>, t: (k: string) => string) {
@@ -176,6 +213,16 @@ export const verificationModule: BotModule = {
       async run(_c, message) {
         if (!message.inGuild() || message.author.bot) return;
         await onChatAnswer(message);
+      },
+    }),
+    defineEvent({
+      event: "channelCreate",
+      async run(_c, channel) {
+        // Un salon cree apres coup doit aussi rester cache aux membres non verifies.
+        if (!isModuleEnabled(channel.guild.id, "verification")) return;
+        const cfg = getGuildConfig(channel.guild.id).verification;
+        if (!cfg.unverifiedRoleId || !channel.guild.roles.cache.has(cfg.unverifiedRoleId)) return;
+        await gateChannel(channel, cfg.unverifiedRoleId, cfg.channelId).catch((err) => logger.warn(`Blocage de vérification sur #${channel.name} :`, (err as Error).message));
       },
     }),
     defineEvent({
