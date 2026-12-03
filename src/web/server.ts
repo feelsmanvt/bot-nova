@@ -11,6 +11,7 @@ import { LOCALE_NAMES } from "../i18n";
 import { MODULE_GROUPS, modules } from "../bot/registry";
 import { registerExtraRoutes } from "./extraRoutes";
 import { CUSTOM_PAGES, MODULE_ICONS } from "./moduleIcons";
+import { runAutoSetup, SETUP_MODULES } from "./autoSetup";
 import { activitySince, relativeTime } from "../core/activity";
 import { listCases } from "../modules/moderation/service";
 import { authorizeUrl, canManageGuild, exchangeCode, inviteUrl, randomToken, requireLogin, verifyCsrf } from "./auth";
@@ -249,6 +250,7 @@ export function createApp(client: Client): express.Express {
     res.locals.config = getGuildConfig(guild.id);
     res.locals.saved = req.query.saved === "1";
     res.locals.navGroups = navGroups(guild.id);
+    res.locals.setupModules = [...SETUP_MODULES];
     // Selecteur de serveur de la barre du haut : serveurs geres ou Nocturne est present.
     res.locals.userGuilds = (req.session!.guilds ?? [])
       .filter((sg) => client.guilds.cache.has(sg.id))
@@ -314,6 +316,18 @@ export function createApp(client: Client): express.Express {
     const enabled = req.body.enabled === "1" || req.body.enabled === "true";
     updateGuildConfig(guild.id, { modules: { [id]: enabled } });
     res.json({ ok: true, module: id, enabled });
+  });
+
+  // Configuration automatique : cree salons et roles manquants, remplit les reglages vides, active le module.
+  guildRouter.post("/setup/:moduleId", async (req: Request<{ guildId: string; moduleId: string }>, res) => {
+    const guild = client.guilds.cache.get(req.params.guildId)!;
+    if (!SETUP_MODULES.has(req.params.moduleId)) return res.status(400).json({ ok: false, error: "Ce module n'a pas de configuration automatique." });
+    try {
+      res.json({ ok: true, report: await runAutoSetup(guild, req.params.moduleId) });
+    } catch (err) {
+      logger.warn(`Configuration automatique ${req.params.moduleId} :`, (err as Error).message);
+      res.status(500).json({ ok: false, error: `Discord a refusé une action : ${(err as Error).message}. Vérifie que Nocturne a les permissions « Gérer les salons » et « Gérer les rôles ».` });
+    }
   });
 
   // Activite recente (notifications en direct), apres l'evenement `after`.

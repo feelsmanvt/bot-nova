@@ -378,7 +378,7 @@ async function setPriority(ticket: TicketRow, channel: TextChannel, priority: Pr
   return ctx.t("tickets.priority.set", { priority: `${PRIORITY_EMOJI[priority]} ${ctx.t(`tickets.priority.${priority}`)}` });
 }
 
-function panelPayload(cfg: TicketsConfig, ctx: CommandContext) {
+export function ticketPanel(cfg: TicketsConfig, ctx: CommandContext) {
   const e = embed().setTitle(cfg.panelTitle).setDescription(cfg.panelDescription);
   const cats = cfg.categories.slice(0, 25);
   if (cats.length <= 5) {
@@ -454,7 +454,7 @@ const ticketCommand: Command = {
       if (!interaction.member.permissions.has(PermissionFlagsBits.ManageGuild)) return interaction.reply({ embeds: [errorEmbed(ctx.t("tickets.error.staff"))], ...ephemeral });
       const channel = interaction.channel;
       if (!channel || !("send" in channel)) return;
-      await channel.send(panelPayload(cfg, ctx));
+      await channel.send(ticketPanel(cfg, ctx));
       return interaction.reply({ embeds: [successEmbed(ctx.t("tickets.panel.sent"))], ...ephemeral });
     }
 
