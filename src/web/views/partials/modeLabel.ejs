@@ -1,0 +1,4 @@
+<%# Libelle « avec / sans » + champ cache du mode, pour un <select> de salons ou de roles (picker.js).
+    Parametres : forId (id du select), name (nom du champ mode), mode ("include" | "exclude"), before, after. %>
+<label for="<%= forId %>" class="mode-label" data-mode-label="<%= forId %>"><%= before %><span data-mode="include" class="<%= mode === 'include' ? 'on' : '' %>">avec</span> / <span data-mode="exclude" class="<%= mode !== 'include' ? 'on' : '' %>">sans</span><%= after %></label>
+<input type="hidden" name="<%= name %>" value="<%= mode === 'include' ? 'include' : 'exclude' %>" data-mode-for="<%= forId %>" />

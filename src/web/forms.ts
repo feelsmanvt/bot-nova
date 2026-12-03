@@ -1,3 +1,4 @@
+import { filterMode } from "../core/filters";
 import crypto from "node:crypto";
 import {
   LOG_CATEGORIES,
@@ -67,7 +68,7 @@ export function parseLogs(body: Body, validChannelIds: Set<string>): GuildConfig
   const ignoredChannels = asArray(body.ignoredChannels)
     .map(String)
     .filter((id) => SNOWFLAKE.test(id) && validChannelIds.has(id));
-  return { channels, ignoredChannels: [...new Set(ignoredChannels)] };
+  return { channels, ignoredChannels: [...new Set(ignoredChannels)], ignoredChannelsMode: filterMode(body.ignoredChannelsMode) };
 }
 
 // ---------------------------------------------------------------------------
@@ -196,7 +197,9 @@ export function parseAutomod(body: Body, validChannels: Set<string>, validRoles:
   const caps = section("caps");
   return {
     ignoredChannels: ids(body.ignoredChannels, validChannels),
+    ignoredChannelsMode: filterMode(body.ignoredChannelsMode),
     ignoredRoles: ids(body.ignoredRoles, validRoles),
+    ignoredRolesMode: filterMode(body.ignoredRolesMode),
     spam: {
       enabled: checked(spam.enabled),
       maxMessages: int(spam.maxMessages, 2, 50, current.spam.maxMessages),

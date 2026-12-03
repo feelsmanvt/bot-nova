@@ -3,33 +3,35 @@
    icones au trait du pack partials/icons.ejs).
    ========================================================================= */
 :root {
-  --bg: #0b0d11;
-  --panel: #101318;
-  --card: #14181f;
-  --card-hover: #181d25;
-  --field: #0f1217;
-  --line: #222833;
-  --line-soft: #1a1f28;
-  --line-strong: #2e3542;
-  --text: #e8ebf0;
-  --muted: #8b93a1;
-  --faint: #5d6573;
-  --accent: #3ccfb4;
-  --accent-soft: rgba(60, 207, 180, 0.12);
-  --accent-ink: #062620;
-  --green: #3fbf7f;
-  --red: #e5675f;
-  --amber: #d9a441;
+  /* Palette tiree de la photo de profil : noir graphite, gris de pinceau, lumiere argentee. */
+  --bg: #08080a;
+  --panel: #0d0d0f;
+  --card: #131315;
+  --card-hover: #18181b;
+  --field: #0b0b0d;
+  --line: #232326;
+  --line-soft: #1a1a1d;
+  --line-strong: #313136;
+  --text: #ededef;
+  --muted: #9a9aa2;
+  --faint: #626269;
+  --accent: #d6d8dd;
+  --accent-soft: rgba(214, 216, 221, 0.1);
+  --accent-ink: #0b0b0d;
+  --chip: #1c1c1f;
+  --green: #5fb98a;
+  --red: #e06c66;
+  --amber: #cfa25a;
   --radius: 14px;
   --radius-sm: 10px;
-  --shadow: 0 14px 34px rgba(0, 0, 0, 0.4);
+  --shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
   --sidebar: 248px;
 }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; }
-body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 14.5px/1.55 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse 70% 45% at 55% -12%, rgba(225, 227, 232, 0.07), transparent 70%) fixed, var(--bg); color: var(--text); font: 14.5px/1.55 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
 a { color: inherit; text-decoration: none; }
 p a, .subtitle a, .hint a, a.link { color: var(--accent); }
 p a:hover, .subtitle a:hover, .hint a:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -46,7 +48,7 @@ code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12.5px; bac
 svg.i { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
 svg.i.sm { width: 15px; height: 15px; }
 svg.i.lg { width: 22px; height: 22px; }
-.ico { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: #1c222b; color: var(--accent); flex: 0 0 auto; }
+.ico { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--chip); color: var(--accent); flex: 0 0 auto; }
 .ico svg.i { width: 19px; height: 19px; }
 
 /* ---------- Boutons ---------- */
@@ -54,7 +56,7 @@ svg.i.lg { width: 22px; height: 22px; }
 .btn:hover { filter: brightness(1.08); }
 .btn.secondary, .btn.ghost { background: transparent; color: var(--muted); border-color: var(--line); }
 .btn.secondary:hover, .btn.ghost:hover { color: var(--text); border-color: var(--line-strong); filter: none; }
-.btn.danger { background: transparent; color: var(--red); border-color: rgba(229, 103, 95, 0.35); }
+.btn.danger { background: transparent; color: var(--red); border-color: rgba(224, 108, 102, 0.35); }
 .btn.small { padding: 6px 12px; font-size: 13px; }
 .btn.big { padding: 12px 22px; font-size: 15px; }
 
@@ -99,7 +101,7 @@ svg.i.lg { width: 22px; height: 22px; }
 .guild-card { display: flex; flex-direction: column; gap: 16px; padding: 20px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--line); transition: background 0.15s, border-color 0.15s; }
 .guild-card:hover { background: var(--card-hover); border-color: var(--line-strong); }
 .guild-card .top { display: flex; align-items: center; gap: 14px; }
-.guild-card .icon { width: 48px; height: 48px; border-radius: 13px; background: #1c222b; display: grid; place-items: center; font-weight: 700; overflow: hidden; flex: 0 0 auto; }
+.guild-card .icon { width: 48px; height: 48px; border-radius: 13px; background: var(--chip); display: grid; place-items: center; font-weight: 700; overflow: hidden; flex: 0 0 auto; }
 .guild-card .icon img { width: 100%; height: 100%; object-fit: cover; }
 .guild-card .meta { min-width: 0; }
 .guild-card .gname { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -140,7 +142,7 @@ svg.i.lg { width: 22px; height: 22px; }
 .guild-picker > summary:hover { border-color: var(--line-strong); }
 .guild-picker > summary svg.i { width: 15px; height: 15px; color: var(--faint); }
 .guild-picker img, .guild-picker .gi { width: 24px; height: 24px; border-radius: 7px; object-fit: cover; }
-.guild-picker .gi { display: inline-grid; place-items: center; background: #262c38; font-size: 11px; font-weight: 700; }
+.guild-picker .gi { display: inline-grid; place-items: center; background: #26262a; font-size: 11px; font-weight: 700; }
 .guild-picker .menu { position: absolute; right: 0; top: calc(100% + 6px); min-width: 240px; max-height: 340px; overflow-y: auto; padding: 6px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); z-index: 30; }
 .guild-picker .menu a { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; font-size: 13.5px; color: var(--muted); }
 .guild-picker .menu a:hover, .guild-picker .menu a.current { background: var(--card-hover); color: var(--text); }
@@ -157,9 +159,9 @@ svg.i.lg { width: 22px; height: 22px; }
 .status { display: inline-flex; align-items: center; gap: 7px; }
 .dot-on, .dot-off { width: 7px; height: 7px; border-radius: 50%; background: var(--green); display: inline-block; }
 .dot-off { background: var(--red); }
-.notice { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: var(--radius-sm); background: rgba(63, 191, 127, 0.08); border: 1px solid rgba(63, 191, 127, 0.3); margin-bottom: 20px; font-size: 13.5px; }
+.notice { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: var(--radius-sm); background: rgba(95, 185, 138, 0.08); border: 1px solid rgba(95, 185, 138, 0.3); margin-bottom: 20px; font-size: 13.5px; }
 .notice svg.i { color: var(--green); }
-.notice.error-notice { background: rgba(229, 103, 95, 0.08); border-color: rgba(229, 103, 95, 0.3); }
+.notice.error-notice { background: rgba(224, 108, 102, 0.08); border-color: rgba(224, 108, 102, 0.3); }
 .notice.error-notice svg.i { color: var(--red); }
 
 .tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--line-soft); margin-bottom: 22px; }
@@ -210,7 +212,7 @@ svg.i.lg { width: 22px; height: 22px; }
 .feed { list-style: none; margin: 0; padding: 0; }
 .feed li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line-soft); font-size: 13.5px; }
 .feed li:last-child { border-bottom: 0; }
-.feed .fi, .toast .fi { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: #1c222b; color: var(--muted); flex: 0 0 auto; }
+.feed .fi, .toast .fi { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--chip); color: var(--muted); flex: 0 0 auto; }
 .feed .fi svg.i, .toast .fi svg.i { width: 15px; height: 15px; }
 .feed time { margin-left: auto; color: var(--faint); font-size: 12px; white-space: nowrap; }
 
@@ -223,10 +225,10 @@ svg.i.lg { width: 22px; height: 22px; }
 /* Interrupteur */
 .switch { position: relative; display: inline-block; width: 36px; height: 20px; flex: 0 0 auto; cursor: pointer; }
 .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
-.switch .slider { position: absolute; inset: 0; border-radius: 20px; background: #2a313d; transition: background 0.15s; }
+.switch .slider { position: absolute; inset: 0; border-radius: 20px; background: #2c2c31; transition: background 0.15s; }
 .switch .slider::before { content: ""; position: absolute; left: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); transition: transform 0.15s, background 0.15s; }
 .switch input:checked + .slider { background: var(--accent); }
-.switch input:checked + .slider::before { transform: translateX(16px); background: #fff; }
+.switch input:checked + .slider::before { transform: translateX(16px); background: var(--accent-ink); }
 .switch input:focus-visible + .slider { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Liste de modules (pages AutoMod, etc.) */
@@ -284,10 +286,10 @@ th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-botto
 th { color: var(--faint); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600; }
 td.num { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
 tr.inactive td { opacity: 0.45; text-decoration: line-through; }
-.badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: var(--muted); background: #1c222b; white-space: nowrap; }
-.badge.on { color: var(--green); background: rgba(63, 191, 127, 0.1); }
-.badge.warn { color: var(--amber); background: rgba(217, 164, 65, 0.1); }
-.badge.danger { color: var(--red); background: rgba(229, 103, 95, 0.1); }
+.badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: var(--muted); background: var(--chip); white-space: nowrap; }
+.badge.on { color: var(--green); background: rgba(95, 185, 138, 0.1); }
+.badge.warn { color: var(--amber); background: rgba(207, 162, 90, 0.1); }
+.badge.danger { color: var(--red); background: rgba(224, 108, 102, 0.1); }
 
 /* ---------- Graphiques ---------- */
 .chart-svg { width: 100%; height: auto; display: block; }
@@ -301,7 +303,7 @@ tr.inactive td { opacity: 0.45; text-decoration: line-through; }
 /* ---------- Classement public ---------- */
 .lb { display: flex; flex-direction: column; gap: 8px; }
 .lb-row { display: grid; grid-template-columns: 48px 40px 1fr auto; gap: 14px; align-items: center; padding: 12px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
-.lb-row.top { border-color: rgba(60, 207, 180, 0.4); }
+.lb-row.top { border-color: rgba(214, 216, 221, 0.35); }
 .lb-row img { width: 40px; height: 40px; border-radius: 50%; }
 .lb-rank { font-weight: 700; color: var(--faint); }
 .lb-row.top .lb-rank { color: var(--accent); }

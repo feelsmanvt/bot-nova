@@ -28,7 +28,7 @@
       <p class="hint">Vide le premier champ d'un élément pour le supprimer. Enregistre pour obtenir une nouvelle ligne vide.</p>
     </div>
   <% } else if ((f.type === "channels" || f.type === "roles") && f.modeKey) { %>
-    <% const modeName = prefix ? prefix + "[" + f.modeKey + "]" : f.modeKey; const mode = values && values[f.modeKey] === "include" ? "include" : "exclude"; const parts = f.label.split("{mode}"); %>
+    <% const modeName = prefix ? prefix + "[" + f.modeKey + "]" : f.modeKey; const raw = values ? values[f.modeKey] : undefined; const mode = raw === "include" || raw === "exclude" ? raw : (f.modeDefault || "exclude"); const parts = f.label.split("{mode}"); %>
     <label for="<%= id %>" class="mode-label" data-mode-label="<%= id %>"><%= parts[0] %><span data-mode="include" class="<%= mode === 'include' ? 'on' : '' %>">avec</span> / <span data-mode="exclude" class="<%= mode === 'exclude' ? 'on' : '' %>">sans</span><%= parts[1] || "" %></label>
     <input type="hidden" name="<%= modeName %>" value="<%= mode %>" data-mode-for="<%= id %>" />
     <% const list = f.type === "roles" ? opts.roles : opts.channels; const selected = Array.isArray(value) ? value : []; %>

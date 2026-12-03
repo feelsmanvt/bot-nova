@@ -1,3 +1,4 @@
+import { passesFilter } from "../../core/filters";
 import { moduleConfig, registerModuleDefaults } from "../../core/guildConfig";
 import type { LevelFormula } from "./service";
 
@@ -51,14 +52,5 @@ export const levelsFormula = (guildId: string): LevelFormula => levelsConfig(gui
  * Une liste vide ne restreint rien, quel que soit le mode.
  */
 export function xpAllowed(channelIds: (string | null | undefined)[], roleIds: string[], cfg: Pick<LevelsConfig, "excludedChannels" | "channelsMode" | "excludedRoles" | "rolesMode">): boolean {
-  const channels = channelIds.filter((id): id is string => !!id);
-  if (cfg.excludedChannels.length) {
-    const listed = channels.some((id) => cfg.excludedChannels.includes(id));
-    if ((cfg.channelsMode ?? "exclude") === "exclude" ? listed : !listed) return false;
-  }
-  if (cfg.excludedRoles.length) {
-    const has = roleIds.some((id) => cfg.excludedRoles.includes(id));
-    if ((cfg.rolesMode ?? "exclude") === "exclude" ? has : !has) return false;
-  }
-  return true;
+  return passesFilter(channelIds, cfg.excludedChannels, cfg.channelsMode) && passesFilter(roleIds, cfg.excludedRoles, cfg.rolesMode);
 }

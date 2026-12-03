@@ -92,14 +92,16 @@
 
   <div class="card">
     <h2>Exemptions</h2>
-    <label for="am-channels">Salons ignorés</label>
+    <%- include("../partials/modeLabel", { forId: "am-channels", name: "ignoredChannelsMode", mode: am.ignoredChannelsMode, before: "Salons ", after: " AutoMod" }) %>
     <select id="am-channels" name="ignoredChannels" multiple>
       <% channels.forEach(ch => { %><option value="<%= ch.id %>" <%= am.ignoredChannels.includes(ch.id) ? "selected" : "" %>>#<%= ch.name %></option><% }) %>
     </select>
-    <label for="am-roles">Rôles ignorés</label>
+    <p class="hint">⇄ sans : AutoMod inactif dans ces salons · avec : actif seulement dans ces salons. Liste vide = tous les salons.</p>
+    <%- include("../partials/modeLabel", { forId: "am-roles", name: "ignoredRolesMode", mode: am.ignoredRolesMode, before: "Rôles ", after: " AutoMod" }) %>
     <select id="am-roles" name="ignoredRoles" multiple>
       <% roles.forEach(r => { %><option value="<%= r.id %>" <%= am.ignoredRoles.includes(r.id) ? "selected" : "" %>>@<%= r.name %></option><% }) %>
     </select>
+    <p class="hint">⇄ sans : ces rôles sont exemptés · avec : seuls ces rôles sont modérés. Les membres avec « Gérer les messages » sont toujours exemptés.</p>
   </div>
 
   <div class="form-actions"><button class="btn" type="submit">Enregistrer</button></div>

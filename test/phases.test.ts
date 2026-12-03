@@ -459,3 +459,16 @@ test("schema : mode avec / sans des listes de salons", async () => {
   assert.deepEqual(parseFields(fields, { excludedChannels: ["111111111111111111"], channelsMode: "include" }, opts), { excludedChannels: ["111111111111111111"], channelsMode: "include" });
   assert.deepEqual(parseFields(fields, { channelsMode: "n'importe quoi" }, opts), { excludedChannels: [], channelsMode: "exclude" });
 });
+
+test("filtres avec / sans : regle commune", async () => {
+  const { passesFilter, filterMode } = await import("../src/core/filters");
+  assert.equal(passesFilter(["a"], [], "include"), true);
+  assert.equal(passesFilter(["a"], ["a"], "exclude"), false);
+  assert.equal(passesFilter(["b"], ["a"], "exclude"), true);
+  assert.equal(passesFilter(["b"], ["a"], "include"), false);
+  assert.equal(passesFilter([null, "a"], ["a"], "include"), true);
+  // Commandes perso : sans mode enregistre, la liste reste « reservee a ces roles ».
+  assert.equal(passesFilter(["r2"], ["r1"], undefined, "include"), false);
+  assert.equal(passesFilter(["r1"], ["r1"], undefined, "include"), true);
+  assert.equal(filterMode("autre", "include"), "include");
+});

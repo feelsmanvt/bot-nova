@@ -40,7 +40,7 @@ test("les fichiers statiques sont servis", async () => {
   assert.equal(versioned.status, 200, "CSS servi aussi sous un chemin versionne");
   const home = await fetch(base + "/").then((r) => r.text());
   assert.match(home, /href="\/public\/v\/[a-z0-9]+\/css\/nocturne\.css"/);
-  assert.match(text, /--accent: #3ccfb4/);
+  assert.match(text, /--accent: #d6d8dd/);
   assert.match(text, /svg\.i \{/, "style des icones au trait");
 });
 

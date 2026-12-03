@@ -28,13 +28,14 @@
   </div>
 
   <div class="card">
-    <h2>Salons ignorés</h2>
-    <label for="ignored">Les messages de ces salons ne sont pas journalisés</label>
+    <h2>Salons journalisés</h2>
+    <%- include("../partials/modeLabel", { forId: "ignored", name: "ignoredChannelsMode", mode: config.logs.ignoredChannelsMode, before: "Salons ", after: " logs" }) %>
     <select id="ignored" name="ignoredChannels" multiple>
       <% channels.forEach(ch => { %>
         <option value="<%= ch.id %>" <%= config.logs.ignoredChannels.includes(ch.id) ? "selected" : "" %>>#<%= ch.name %></option>
       <% }) %>
     </select>
+    <p class="hint">⇄ sans : ces salons ne sont pas journalisés · avec : seuls ces salons le sont. Liste vide = tous les salons.</p>
   </div>
   <div class="form-actions"><button class="btn" type="submit">Enregistrer</button></div>
 </form>

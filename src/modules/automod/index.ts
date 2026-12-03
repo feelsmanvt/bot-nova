@@ -1,6 +1,7 @@
 import { PermissionFlagsBits, type Message } from "discord.js";
 import type { AutomodAction } from "../../core/guildConfig";
 import { getGuildConfig, isModuleEnabled } from "../../core/guildConfig";
+import { passesFilter, type FilterMode } from "../../core/filters";
 import { logger } from "../../core/logger";
 import { COLORS } from "../../bot/embeds";
 import { contextFor } from "../../bot/context";
@@ -53,9 +54,9 @@ async function inspect(message: Message, countSpam = true): Promise<void> {
   if (!message.inGuild() || message.author.bot || message.webhookId || !message.member) return;
   if (!isModuleEnabled(message.guildId, "automod")) return;
   const cfg = getGuildConfig(message.guildId).automod;
-  if (cfg.ignoredChannels.includes(message.channelId) || (message.channel.isThread() && message.channel.parentId && cfg.ignoredChannels.includes(message.channel.parentId))) return;
+  if (!passesFilter([message.channelId, message.channel.isThread() ? message.channel.parentId : null], cfg.ignoredChannels, cfg.ignoredChannelsMode)) return;
   if (message.member.permissions.has(PermissionFlagsBits.ManageMessages)) return;
-  if (message.member.roles.cache.some((r) => cfg.ignoredRoles.includes(r.id))) return;
+  if (!passesFilter([...message.member.roles.cache.keys()], cfg.ignoredRoles, cfg.ignoredRolesMode)) return;
 
   const recent = cfg.spam.enabled && countSpam ? spam.hit(`${message.guildId}:${message.author.id}`, Date.now(), cfg.spam.perSeconds * 1000) : 0;
   const violation = findViolation(cfg, factsOf(message), recent);

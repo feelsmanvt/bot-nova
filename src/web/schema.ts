@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { formatDuration, parseDuration } from "../core/duration";
+import { filterMode } from "../core/filters";
 
 /**
  * Description declarative des reglages d'un module : le dashboard genere le formulaire
@@ -16,7 +17,7 @@ export type Field =
    * `modeKey` : reglage voisin "include" | "exclude" (bouton avec / sans du selecteur).
    * Le libelle peut contenir {mode}, remplace par « avec / sans ».
    */
-  | { key: string; type: "channels" | "roles"; label: string; hint?: string; modeKey?: string }
+  | { key: string; type: "channels" | "roles"; label: string; hint?: string; modeKey?: string; modeDefault?: "include" | "exclude" }
   | { key: string; type: "strings"; label: string; hint?: string; max?: number }
   | { key: string; type: "color"; label: string; hint?: string }
   | { key: string; type: "id" }
@@ -118,7 +119,7 @@ export function parseFields(fields: Field[], body: Body, options: GuildOptions, 
   const result: Body = {};
   for (const field of fields) {
     result[field.key] = parseField(field, body[field.key], options, current[field.key]);
-    if ((field.type === "channels" || field.type === "roles") && field.modeKey) result[field.modeKey] = body[field.modeKey] === "include" ? "include" : "exclude";
+    if ((field.type === "channels" || field.type === "roles") && field.modeKey) result[field.modeKey] = filterMode(body[field.modeKey], field.modeDefault ?? "exclude");
   }
   return result;
 }

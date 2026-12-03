@@ -1,3 +1,4 @@
+import type { FilterMode } from "./filters";
 import { db } from "../db";
 
 export type EscalationAction = "mute" | "kick" | "ban";
@@ -97,11 +98,17 @@ export interface GuildConfig {
   logs: {
     channels: Record<LogCategory, string | null>;
     ignoredChannels: string[];
+    /** "exclude" : ces salons ne sont pas journalises ; "include" : seuls ces salons le sont. */
+    ignoredChannelsMode: FilterMode;
   };
   automod: {
     ignoredChannels: string[];
+    /** "exclude" : AutoMod inactif dans ces salons ; "include" : actif seulement dans ces salons. */
+    ignoredChannelsMode: FilterMode;
     /** Roles exemptes (les membres avec Gerer les messages le sont toujours). */
     ignoredRoles: string[];
+    /** "exclude" : ces roles sont exemptes ; "include" : seuls ces roles sont moderes. */
+    ignoredRolesMode: FilterMode;
     spam: { enabled: boolean; maxMessages: number; perSeconds: number; action: AutomodAction };
     mentions: { enabled: boolean; max: number; action: AutomodAction };
     invites: { enabled: boolean; action: AutomodAction };
@@ -163,10 +170,13 @@ export const DEFAULT_GUILD_CONFIG: GuildConfig = {
   logs: {
     channels: { messages: null, members: null, voice: null, moderation: null, server: null },
     ignoredChannels: [],
+    ignoredChannelsMode: "exclude",
   },
   automod: {
     ignoredChannels: [],
+    ignoredChannelsMode: "exclude",
     ignoredRoles: [],
+    ignoredRolesMode: "exclude",
     spam: { enabled: false, maxMessages: 6, perSeconds: 5, action: noAction("mute") },
     mentions: { enabled: false, max: 6, action: noAction("warn") },
     invites: { enabled: false, action: noAction() },
