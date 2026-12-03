@@ -1,5 +1,6 @@
 import { installEmbedStyle } from "./embedStyle";
 import { ActivityType, Client, GatewayIntentBits, Partials } from "discord.js";
+import { config } from "../config";
 import { logger } from "../core/logger";
 import { commands, events } from "./registry";
 import { shouldHandle } from "./routing";
@@ -26,7 +27,8 @@ export function createClient(options: { dedicatedGuildId?: string; status?: stri
     ],
     partials: [Partials.Message, Partials.Channel, Partials.Reaction, Partials.GuildMember, Partials.User],
     allowedMentions: { parse: ["users", "roles"], repliedUser: false },
-    presence: { activities: [{ name: options.status || "la nuit tomber", type: ActivityType.Watching }] },
+    // Statut personnalise : seul le texte s'affiche (ex : le lien du serveur), sans « Joue a » ni « Regarde ».
+    presence: { activities: [{ name: "Custom Status", state: (options.status || config.statusText).slice(0, 128), type: ActivityType.Custom }] },
   });
 
   for (const handler of events) {

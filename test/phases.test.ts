@@ -13,7 +13,8 @@ import { db } from "../src/db";
 import { allKeys, LOCALES } from "../src/i18n";
 import { dayHour, recordMember, recordMessage, summary } from "../src/modules/analytics";
 import { canAppeal } from "../src/modules/appeals";
-import { isBumpConfirmation, recordBump, topBumpers } from "../src/modules/bump";
+import { bumperOf, bumpService, isBumpConfirmation, recordBump, topBumpers } from "../src/modules/bump";
+const DISBOARD = "302050872383242240";
 import { parseTrigger } from "../src/modules/customcommands";
 import { addBalance, getWallet, nextDailyStreak, transfer, trySpend } from "../src/modules/economy/service";
 import { blackjackOutcome, blackjackPayout, handValue, rpsResult, slotMultiplier, type Card } from "../src/modules/games/logic";
@@ -247,6 +248,13 @@ test("bump : detection Disboard, compteur et classement", () => {
   assert.equal(isBumpConfirmation(msg("302050872383242240", "Bump effectué ! 👍")), true);
   assert.equal(isBumpConfirmation(msg("302050872383242240", "Please wait another 87 minutes until the server can be bumped")), false);
   assert.equal(isBumpConfirmation(msg("123", "Bump done!")), false, "seul Disboard compte");
+  // DiscordPlace : « Bumpe par <@id> » (auteur lu dans l'embed si pas de metadonnees).
+  assert.equal(bumpService(msg("1283493009887068282", "👥 **33** membres\n\nBumpé par <@1504257023930273912>\nProchain bump dans 2 heures")), "DiscordPlace");
+  assert.equal(bumperOf(msg("1283493009887068282", "Bumpé par <@1504257023930273912>")), "1504257023930273912");
+  assert.equal(bumperOf({ ...(msg(DISBOARD, "Bump effectué !") as object), interactionMetadata: { user: { id: "42" } } } as never), "42");
+  // Reponse differee de DISBOARD : vide a la creation, puis modifiee (accents decomposes acceptes).
+  assert.equal(bumpService({ author: { id: DISBOARD }, embeds: [] } as never), null);
+  assert.equal(bumpService(msg(DISBOARD, "Bump effectué !")), "DISBOARD");
   assert.equal(recordBump(G, "b1"), 1);
   assert.equal(recordBump(G, "b1"), 2);
   recordBump(G, "b2");
@@ -487,4 +495,43 @@ test("/embed : couleur, texte, lien de message et embed construit", async () => 
   assert.equal(e.description, "Texte");
   assert.equal(e.image, undefined);
   assert.deepEqual(e.thumbnail, { url: "https://cdn/x.png" });
+});
+
+test("panneaux de roles : emojis et validation", async () => {
+  const { normalizeEmoji, componentEmoji, reactionEmoji, parsePanel } = await import("../src/modules/roles/panels");
+  const ids = new Set(["111111111111111111"]);
+  assert.equal(normalizeEmoji("<:lune:111111111111111111>", ids), "lune:111111111111111111");
+  assert.equal(normalizeEmoji("<a:dance:111111111111111111>", ids), "a:dance:111111111111111111");
+  assert.equal(normalizeEmoji("<:autre:222222222222222222>", ids), "", "emoji d'un autre serveur refuse");
+  assert.equal(normalizeEmoji("🎮", ids), "🎮");
+  assert.equal(normalizeEmoji("texte", ids), "");
+  assert.deepEqual(componentEmoji("a:dance:111111111111111111"), { id: "111111111111111111", name: "dance", animated: true });
+  assert.deepEqual(componentEmoji("🎮"), { name: "🎮" });
+  assert.deepEqual(reactionEmoji("lune:111111111111111111"), { react: "<:lune:111111111111111111>", key: "111111111111111111" });
+
+  const opts = { roles: new Set(["r1", "r2", "r3"]), channels: new Set(["c1"]), emojis: ids };
+  const p = parsePanel(
+    {
+      name: "Jeux", type: "buttons", channelId: "c1", title: "T", colorOn: "on", color: "#112233", image: "http://non",
+      items: [
+        { roleId: "r1", label: "Valorant", emoji: "🎮", style: "success" },
+        { roleId: "r1", label: "doublon" },
+        { roleId: "inconnu" },
+        { roleId: "r2", style: "pirate" },
+      ],
+    },
+    opts,
+  );
+  assert.equal(p.channelId, "c1");
+  assert.equal(p.color, 0x112233);
+  assert.equal(p.image, "");
+  assert.deepEqual(p.items.map((i) => [i.roleId, i.style]), [["r1", "success"], ["r2", "secondary"]]);
+  // Reactions : un emoji distinct par role est obligatoire.
+  const r = parsePanel({ type: "reactions", items: [{ roleId: "r1", emoji: "🎮" }, { roleId: "r2", emoji: "🎮" }, { roleId: "r3" }] }, opts);
+  assert.deepEqual(r.items.map((i) => i.roleId), ["r1"]);
+  // Le message publie est garde si le salon ne change pas, oublie sinon.
+  const kept = parsePanel({ type: "buttons", channelId: "c1", items: [] }, opts, { ...p, messageId: "m1" });
+  assert.equal(kept.id, p.id);
+  assert.equal(kept.messageId, "m1");
+  assert.equal(parsePanel({ type: "buttons", channelId: "", items: [] }, opts, { ...p, messageId: "m1" }).messageId, null);
 });

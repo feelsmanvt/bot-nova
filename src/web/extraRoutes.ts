@@ -13,6 +13,8 @@ import { deleteWhitelabel, saveWhitelabel, updateWhitelabelProfile, whitelabelIn
 import { requireLogin } from "./auth";
 import { CUSTOM_PAGES, moduleIcon } from "./moduleIcons";
 import { parseEmbedsForm } from "./embedsForm";
+import type { RolesConfig } from "../modules/roles";
+import { PANEL_LIMITS, parsePanel, publishPanel, type RolePanel } from "../modules/roles/panels";
 import { displayValue, parseFields, type GuildOptions } from "./schema";
 
 /** Salons, categories, vocaux et roles du serveur pour les formulaires generes. */
@@ -108,6 +110,61 @@ export function registerExtraRoutes(app: express.Express, guildRouter: express.R
     }
     replaceGuildConfigSection(guild.id, "messages", next);
     res.redirect(`/dashboard/${guild.id}/messages?saved=1${req.body.q ? `&q=${encodeURIComponent(String(req.body.q))}` : ""}`);
+  });
+
+  // ---- Panneaux de roles (boutons, menu, reactions) ----
+  const rolesCfg = (guildId: string) => (getGuildConfig(guildId).roles ?? {}) as RolesConfig;
+  const savePanels = (guildId: string, panels: RolePanel[]) => replaceGuildConfigSection(guildId, "roles", { ...rolesCfg(guildId), panels });
+  guildRouter.get("/roles-panels", (req, res) => {
+    const guild = guildOf(res);
+    const panels = rolesCfg(guild.id).panels ?? [];
+    const editing = req.query.nouveau === "1" ? null : (panels.find((p) => p.id === req.query.id) ?? panels[0] ?? null);
+    const me = guild.members.me;
+    res.render("guild/rolePanels", {
+      title: "Panneaux de rôles",
+      active: "roles",
+      panels,
+      editing,
+      isNew: req.query.nouveau === "1" || !panels.length,
+      error: String(req.query.erreur ?? ""),
+      published: req.query.publie === "1",
+      limits: PANEL_LIMITS,
+      roles: guild.roles.cache
+        .filter((r) => r.id !== guild.id && !r.managed)
+        .sort((a, b) => b.position - a.position)
+        .map((r) => ({ id: r.id, name: r.name, color: r.hexColor, editable: !!me && r.position < me.roles.highest.position })),
+      channels: guildOptions(guild).channels,
+      emojis: guild.emojis.cache.map((e) => ({ id: e.id, name: e.name ?? "emoji", animated: !!e.animated, url: e.imageURL({ size: 64 }) })),
+    });
+  });
+  guildRouter.post("/roles-panels", async (req, res) => {
+    const guild = guildOf(res);
+    const panels = [...(rolesCfg(guild.id).panels ?? [])];
+    const body = req.body as Record<string, unknown>;
+    const index = panels.findIndex((p) => p.id === body.id);
+    const back = (id: string, extra = "") => res.redirect(`/dashboard/${guild.id}/roles-panels?id=${id}${extra}`);
+
+    if (body.action === "delete" && index >= 0) {
+      const [removed] = panels.splice(index, 1);
+      savePanels(guild.id, panels);
+      const channel = removed.channelId ? guild.channels.cache.get(removed.channelId) : null;
+      if (removed.messageId && channel?.isTextBased()) await channel.messages.delete(removed.messageId).catch(() => null);
+      return res.redirect(`/dashboard/${guild.id}/roles-panels?saved=1`);
+    }
+
+    const panel = parsePanel(body, { roles: new Set(guild.roles.cache.keys()), channels: new Set(guildOptions(guild).channels.map((c) => c.id)), emojis: new Set(guild.emojis.cache.keys()) }, panels[index]);
+    if (index >= 0) panels[index] = panel;
+    else panels.push(panel);
+    savePanels(guild.id, panels);
+    if (body.action !== "publish") return back(panel.id, "&saved=1");
+    try {
+      if (!panel.items.length) throw new Error(panel.type === "reactions" ? "Ajoute au moins un rôle avec un emoji (obligatoire pour les réactions)." : "Ajoute au moins un rôle.");
+      panel.messageId = await publishPanel(panel, guild);
+      savePanels(guild.id, panels);
+      return back(panel.id, "&publie=1");
+    } catch (err) {
+      return back(panel.id, `&erreur=${encodeURIComponent((err as Error).message.slice(0, 200))}`);
+    }
   });
 
   // ---- Embeds : style global et personnalisation par commande ----

@@ -1,0 +1,19 @@
+<%# Ligne d'un role dans l'editeur de panneau. Parametres : i (index), it (PanelItem), roles, STYLES. %>
+<div class="rp-row">
+  <div class="rp-role">
+    <select data-name="roleId" name="items[<%= i %>][roleId]" aria-label="Rôle">
+      <option value="">— Rôle —</option>
+      <% roles.forEach((r) => { %><option value="<%= r.id %>" <%= it.roleId === r.id ? "selected" : "" %> <%= r.editable ? "" : "disabled" %>>@<%= r.name %><%= r.editable ? "" : " (au-dessus de Nocturne)" %></option><% }) %>
+    </select>
+  </div>
+  <input type="text" data-name="label" name="items[<%= i %>][label]" maxlength="80" value="<%= it.label %>" placeholder="Texte (vide = nom du rôle)" aria-label="Texte" class="rp-label" />
+  <div class="rp-emoji">
+    <input type="text" data-name="emoji" name="items[<%= i %>][emoji]" value="<%= it.emoji %>" placeholder="Emoji" aria-label="Emoji" />
+    <button type="button" class="btn secondary small" data-emoji-pick title="Choisir un emoji">🙂</button>
+  </div>
+  <select data-name="style" name="items[<%= i %>][style]" class="rp-style" aria-label="Couleur du bouton">
+    <% STYLES.forEach(([v, l]) => { %><option value="<%= v %>" <%= it.style === v ? "selected" : "" %>><%= l %></option><% }) %>
+  </select>
+  <input type="text" data-name="description" name="items[<%= i %>][description]" maxlength="100" value="<%= it.description %>" placeholder="Description (menu)" aria-label="Description" class="rp-desc" />
+  <button type="button" class="pk-x rp-remove" data-remove title="Retirer ce rôle">×</button>
+</div>
