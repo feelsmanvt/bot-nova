@@ -242,27 +242,32 @@ export function createApp(client: Client): express.Express {
 
   const guildRouter = express.Router({ mergeParams: true });
   guildRouter.use(async (req: Request<{ guildId: string }>, res: Response, next: NextFunction) => {
-    const guild = client.guilds.cache.get(req.params.guildId);
-    if (!guild) return res.status(404).render("error", { title: "Serveur introuvable", message: "Nocturne n'est pas sur ce serveur." });
-    if (!(await canManageGuild(client, req.session!.user!.id, guild.id))) {
-      return res.status(403).render("error", { title: "Accès refusé", message: "Il faut la permission « Gérer le serveur » pour configurer Nocturne ici." });
+    // Express 4 n'attrape pas les erreurs async : sans ce try, une exception laissait la page charger a l'infini.
+    try {
+      const guild = client.guilds.cache.get(req.params.guildId);
+      if (!guild) return res.status(404).render("error", { title: "Serveur introuvable", message: "Nocturne n'est pas sur ce serveur." });
+      if (!(await canManageGuild(client, req.session!.user!.id, guild.id))) {
+        return res.status(403).render("error", { title: "Accès refusé", message: "Il faut la permission « Gérer le serveur » pour configurer Nocturne ici." });
+      }
+      res.locals.guild = { id: guild.id, name: guild.name, iconUrl: guild.iconURL({ size: 128 }) };
+      res.locals.config = getGuildConfig(guild.id);
+      res.locals.saved = req.query.saved === "1";
+      res.locals.navGroups = navGroups(guild.id);
+      res.locals.setupModules = [...SETUP_MODULES];
+      // Couleurs des roles pour les pastilles du selecteur (picker.js).
+      res.locals.roleColors = Object.fromEntries(guild.roles.cache.map((r) => [r.id, r.color]));
+      // Selecteur de serveur de la barre du haut : serveurs geres ou Nocturne est present.
+      res.locals.userGuilds = (req.session!.guilds ?? [])
+        .filter((sg) => client.guilds.cache.has(sg.id))
+        .map((sg) => {
+          const live = client.guilds.cache.get(sg.id)!;
+          return { id: live.id, name: live.name, iconUrl: live.iconURL({ size: 64 }) };
+        });
+      res.locals.discordGuild = guild;
+      next();
+    } catch (err) {
+      next(err);
     }
-    res.locals.guild = { id: guild.id, name: guild.name, iconUrl: guild.iconURL({ size: 128 }) };
-    res.locals.config = getGuildConfig(guild.id);
-    res.locals.saved = req.query.saved === "1";
-    res.locals.navGroups = navGroups(guild.id);
-    res.locals.setupModules = [...SETUP_MODULES];
-    // Couleurs des roles pour les pastilles du selecteur (picker.js).
-    res.locals.roleColors = Object.fromEntries(guild.roles.cache.map((r) => [r.id, r.color]));
-    // Selecteur de serveur de la barre du haut : serveurs geres ou Nocturne est present.
-    res.locals.userGuilds = (req.session!.guilds ?? [])
-      .filter((sg) => client.guilds.cache.has(sg.id))
-      .map((sg) => {
-        const live = client.guilds.cache.get(sg.id)!;
-        return { id: live.id, name: live.name, iconUrl: live.iconURL({ size: 64 }) };
-      });
-    res.locals.discordGuild = guild;
-    next();
   });
   const g = (_req: Request, res: Response): Guild => res.locals.discordGuild as Guild;
 
