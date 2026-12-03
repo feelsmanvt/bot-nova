@@ -13,7 +13,8 @@ import { db } from "../src/db";
 import { allKeys, LOCALES } from "../src/i18n";
 import { dayHour, recordMember, recordMessage, summary } from "../src/modules/analytics";
 import { canAppeal } from "../src/modules/appeals";
-import { isBumpConfirmation, recordBump, topBumpers } from "../src/modules/bump";
+import { bumperOf, bumpService, isBumpConfirmation, recordBump, topBumpers } from "../src/modules/bump";
+const DISBOARD = "302050872383242240";
 import { parseTrigger } from "../src/modules/customcommands";
 import { addBalance, getWallet, nextDailyStreak, transfer, trySpend } from "../src/modules/economy/service";
 import { blackjackOutcome, blackjackPayout, handValue, rpsResult, slotMultiplier, type Card } from "../src/modules/games/logic";
@@ -247,6 +248,13 @@ test("bump : detection Disboard, compteur et classement", () => {
   assert.equal(isBumpConfirmation(msg("302050872383242240", "Bump effectué ! 👍")), true);
   assert.equal(isBumpConfirmation(msg("302050872383242240", "Please wait another 87 minutes until the server can be bumped")), false);
   assert.equal(isBumpConfirmation(msg("123", "Bump done!")), false, "seul Disboard compte");
+  // DiscordPlace : « Bumpe par <@id> » (auteur lu dans l'embed si pas de metadonnees).
+  assert.equal(bumpService(msg("1283493009887068282", "👥 **33** membres\n\nBumpé par <@1504257023930273912>\nProchain bump dans 2 heures")), "DiscordPlace");
+  assert.equal(bumperOf(msg("1283493009887068282", "Bumpé par <@1504257023930273912>")), "1504257023930273912");
+  assert.equal(bumperOf({ ...(msg(DISBOARD, "Bump effectué !") as object), interactionMetadata: { user: { id: "42" } } } as never), "42");
+  // Reponse differee de DISBOARD : vide a la creation, puis modifiee (accents decomposes acceptes).
+  assert.equal(bumpService({ author: { id: DISBOARD }, embeds: [] } as never), null);
+  assert.equal(bumpService(msg(DISBOARD, "Bump effectué !")), "DISBOARD");
   assert.equal(recordBump(G, "b1"), 1);
   assert.equal(recordBump(G, "b1"), 2);
   recordBump(G, "b2");
