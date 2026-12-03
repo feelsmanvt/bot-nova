@@ -4,41 +4,42 @@
   const totalMessages = data.messagesPerDay.reduce((a, b) => a + b, 0);
   const totalJoins = data.joinsPerDay.reduce((a, b) => a + b, 0);
   const totalLeaves = data.leavesPerDay.reduce((a, b) => a + b, 0);
-  // Graphique en barres SVG (largeur fixe, mise a l'echelle CSS).
-  function bars(values, color) {
-    const w = 760, h = 160, pad = 24;
-    const max = Math.max(1, ...values);
-    const bw = (w - pad) / values.length;
-    let out = `<svg class="chart-svg" viewBox="0 0 ${w} ${h + 22}" role="img">`;
-    for (let i = 0; i <= 4; i++) { const y = h - (h * i) / 4; out += `<line class="chart-grid" x1="${pad}" x2="${w}" y1="${y}" y2="${y}"/><text class="chart-axis" x="0" y="${y + 4}">${Math.round((max * i) / 4)}</text>`; }
-    values.forEach((v, i) => { const bh = (v / max) * (h - 8); out += `<rect x="${pad + i * bw + 1}" y="${h - bh}" width="${Math.max(1, bw - 2)}" height="${bh}" rx="2" fill="${color}"><title>${data.days[i]} : ${v}</title></rect>`; });
-    [0, Math.floor(values.length / 2), values.length - 1].forEach((i) => { out += `<text class="chart-axis" x="${pad + i * bw}" y="${h + 16}">${data.days[i].slice(5)}</text>`; });
-    return out + "</svg>";
-  }
   const heatMax = Math.max(1, ...data.heatmap.flat());
   const weekdays = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
+  const chartData = { days: data.days, messages: data.messagesPerDay, joins: data.joinsPerDay, leaves: data.leavesPerDay, heatmap: data.heatmap };
+  const topMax = Math.max(1, ...data.topChannels.map((c) => c.messages));
 %>
-<h1>Statistiques</h1>
-<p class="subtitle"><%= days %> derniers jours · <a href="?jours=7">7 j</a> · <a href="?jours=30">30 j</a> · <a href="?jours=90">90 j</a></p>
+<div class="head">
+  <div class="row" style="gap: 14px; align-items: flex-start;">
+    <span class="ico"><svg class="i"><use href="#i-chart"/></svg></span>
+    <div>
+      <h1>Statistiques</h1>
+      <p class="sub">Activité des <%= days %> derniers jours. Survole un graphique pour le détail de chaque jour, ou change de vue avec les boutons.</p>
+    </div>
+  </div>
+  <div class="viz-views range" role="group" aria-label="Période">
+    <% [7, 30, 90].forEach((d) => { %><a class="viz-view" href="?jours=<%= d %>" aria-pressed="<%= days === d %>"><%= d %> j</a><% }) %>
+  </div>
+</div>
 
 <div class="stat-row">
-  <div class="stat"><span class="stat-value"><%= memberCount %></span><span class="stat-label">membres</span></div>
-  <div class="stat"><span class="stat-value"><%= totalMessages.toLocaleString("fr-FR") %></span><span class="stat-label">messages</span></div>
-  <div class="stat"><span class="stat-value">+<%= totalJoins %> / −<%= totalLeaves %></span><span class="stat-label">arrivées / départs</span></div>
+  <div class="stat"><span class="stat-value"><%= memberCount.toLocaleString("fr-FR") %></span><span class="stat-label">membres</span></div>
+  <div class="stat"><span class="stat-value"><%= totalMessages.toLocaleString("fr-FR") %></span><span class="stat-label">messages · <%= Math.round(totalMessages / data.days.length).toLocaleString("fr-FR") %> / jour</span></div>
+  <div class="stat"><span class="stat-value">+<%= totalJoins %> / −<%= totalLeaves %></span><span class="stat-label">arrivées / départs · solde <%= totalJoins - totalLeaves >= 0 ? "+" : "" %><%= totalJoins - totalLeaves %></span></div>
   <div class="stat"><span class="stat-value"><%= data.retention.rate %> %</span><span class="stat-label">rétention (<%= data.retention.stayed %>/<%= data.retention.joined %> encore là)</span></div>
 </div>
 
-<div class="card"><h2>Messages par jour</h2><%- bars(data.messagesPerDay, "#c8ccd4") %></div>
-<div class="card"><h2>Arrivées par jour</h2><%- bars(data.joinsPerDay, "#4aa66f") %></div>
-<div class="card"><h2>Départs par jour</h2><%- bars(data.leavesPerDay, "#d9534f") %></div>
+<div class="card"><h2>Messages par jour</h2><div id="chart-messages" class="viz"></div></div>
+<div class="card"><h2>Arrivées et départs</h2><div id="chart-members" class="viz"></div></div>
 
 <div class="card">
-  <h2>Activité par heure (carte de chaleur)</h2>
-  <div class="heatmap">
+  <h2>Activité par heure</h2>
+  <p class="hint">Plus la case est claire, plus il y a de messages. Survole une case pour le détail.</p>
+  <div class="heatmap" id="heatmap">
     <div></div><% for (let h = 0; h < 24; h++) { %><div class="hm-hour"><%= h %></div><% } %>
     <% data.heatmap.forEach((row, d) => { %>
       <div class="hm-day"><%= weekdays[d] %></div>
-      <% row.forEach((v, h) => { %><div class="hm-cell" style="opacity: <%= (0.08 + 0.92 * v / heatMax).toFixed(2) %>" title="<%= weekdays[d] %> <%= h %> h : <%= v %> messages"></div><% }) %>
+      <% row.forEach((v, h) => { %><div class="hm-cell" data-day="<%= d %>" data-hour="<%= h %>" style="--v: <%= (v / heatMax).toFixed(3) %>" aria-label="<%= weekdays[d] %> <%= h %> h : <%= v %> messages"></div><% }) %>
     <% }) %>
   </div>
 </div>
@@ -46,9 +47,78 @@
 <div class="card">
   <h2>Salons les plus actifs</h2>
   <% if (!data.topChannels.length) { %><p class="muted">Pas encore de données.</p><% } else { %>
-    <table><thead><tr><th>Salon</th><th>Messages</th></tr></thead><tbody>
-      <% data.topChannels.forEach(c => { %><tr><td>#<%= channelName(c.channelId) %></td><td class="num"><%= c.messages.toLocaleString("fr-FR") %></td></tr><% }) %>
+    <table class="top-channels"><thead><tr><th>Salon</th><th class="num">Messages</th><th class="num">Part</th></tr></thead><tbody>
+      <% data.topChannels.forEach(c => { %>
+        <tr>
+          <td><span class="tc-name">#<%= channelName(c.channelId) %></span><span class="tc-bar" style="width: <%= ((c.messages / topMax) * 100).toFixed(1) %>%"></span></td>
+          <td class="num"><%= c.messages.toLocaleString("fr-FR") %></td>
+          <td class="num"><%= totalMessages ? (Math.round((c.messages / totalMessages) * 1000) / 10).toLocaleString("fr-FR") : 0 %> %</td>
+        </tr>
+      <% }) %>
     </tbody></table>
   <% } %>
 </div>
+
+<script type="application/json" id="analytics-data"><%- JSON.stringify(chartData) %></script>
+<script src="/public/v/<%= typeof assetVersion !== 'undefined' ? assetVersion : '3' %>/js/charts.js"></script>
+<script>
+  (function () {
+    var data = JSON.parse(document.getElementById("analytics-data").textContent);
+    var C = window.NocturneCharts, nf = C.nf;
+    var BLUE = "#338ced", ORANGE = "#e76624";
+    var sum = function (a) { return a.reduce(function (x, y) { return x + y; }, 0); };
+    var avg = sum(data.messages) / Math.max(1, data.messages.length);
+    var signed = function (v) { return (v > 0 ? "+" : v < 0 ? "−" : "") + nf.format(Math.abs(v)); };
+
+    new C.TimeChart(document.getElementById("chart-messages"), {
+      id: "messages",
+      title: "Messages par jour",
+      labels: data.days,
+      defaultView: "bar",
+      series: [{ name: "Messages", color: BLUE, values: data.messages }],
+      tooltip: function (i) {
+        var v = data.messages[i];
+        var diff = avg ? Math.round(((v - avg) / avg) * 100) : 0;
+        return {
+          title: C.longDate(data.days[i]),
+          rows: [{ color: BLUE, label: "messages", value: nf.format(v) }],
+          extra: [
+            { label: "Moyenne de la période", value: nf.format(Math.round(avg)) },
+            { label: "Écart à la moyenne", value: (diff > 0 ? "+" : diff < 0 ? "−" : "") + Math.abs(diff) + " %" },
+            { label: "Cumul depuis le début", value: nf.format(sum(data.messages.slice(0, i + 1))) },
+          ],
+        };
+      },
+    });
+
+    new C.TimeChart(document.getElementById("chart-members"), {
+      id: "members",
+      title: "Arrivées et départs",
+      labels: data.days,
+      defaultView: "bar",
+      height: 220,
+      series: [
+        { name: "Arrivées", color: BLUE, values: data.joins },
+        { name: "Départs", color: ORANGE, values: data.leaves },
+      ],
+      tooltip: function (i) {
+        var net = data.joins[i] - data.leaves[i];
+        var cumul = sum(data.joins.slice(0, i + 1)) - sum(data.leaves.slice(0, i + 1));
+        return {
+          title: C.longDate(data.days[i]),
+          rows: [
+            { color: BLUE, label: "arrivées", value: nf.format(data.joins[i]) },
+            { color: ORANGE, label: "départs", value: nf.format(data.leaves[i]) },
+          ],
+          extra: [
+            { label: "Solde du jour", value: signed(net) },
+            { label: "Solde depuis le début", value: signed(cumul) },
+          ],
+        };
+      },
+    });
+
+    C.heatmap(document.getElementById("heatmap"), data);
+  })();
+</script>
 <%- include("../partials/sidebar-end") %>
