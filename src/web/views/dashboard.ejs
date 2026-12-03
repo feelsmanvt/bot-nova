@@ -1,14 +1,20 @@
 <%- include("partials/head") %>
 <%- include("partials/header") %>
+<% const addUrl = typeof inviteUrl !== "undefined" ? inviteUrl : null; const toInvite = typeof invitable !== "undefined" ? invitable : []; %>
 <div class="page">
   <div class="page-head">
-    <h1>Mes serveurs</h1>
-    <p class="subtitle">Serveurs où Nocturne est présent et que tu peux gérer.</p>
+    <div class="row" style="justify-content: space-between; align-items: flex-end; gap: 16px;">
+      <div>
+        <h1>Mes serveurs</h1>
+        <p class="subtitle">Serveurs où Nocturne est présent et que tu peux gérer.</p>
+      </div>
+      <% if (addUrl) { %><a class="btn" href="<%= addUrl %>" target="_blank" rel="noopener"><svg class="i"><use href="#i-user-plus"/></svg>Ajouter Nocturne à un serveur</a><% } %>
+    </div>
   </div>
   <% if (guilds.length === 0) { %>
     <div class="empty-state">
-      <h2>Aucun serveur</h2>
-      <p>Nocturne n'est sur aucun serveur où tu as la permission « Gérer le serveur ».</p>
+      <h2>Nocturne n'est encore sur aucun de tes serveurs</h2>
+      <p>Ajoute-le avec le bouton ci-dessus ou depuis la liste plus bas (il faut la permission « Gérer le serveur »), puis recharge cette page.</p>
     </div>
   <% } %>
   <div class="guild-grid">
@@ -25,5 +31,20 @@
       </a>
     <% }) %>
   </div>
+  <% if (toInvite.length) { %>
+    <h2 class="section-title">Ajouter Nocturne</h2>
+    <p class="subtitle">Serveurs que tu gères où Nocturne n'est pas encore. Après l'ajout, recharge cette page.</p>
+    <div class="guild-grid">
+      <% toInvite.forEach(g => { %>
+        <a class="guild-card invite" href="<%= g.inviteUrl %>" target="_blank" rel="noopener">
+          <div class="top">
+            <span class="icon"><% if (g.iconUrl) { %><img src="<%= g.iconUrl %>" alt="" /><% } else { %><%= g.name.slice(0, 1) %><% } %></span>
+            <span class="meta"><span class="gname"><%= g.name %></span><span class="muted small">Nocturne absent</span></span>
+          </div>
+          <div class="go"><span></span><strong>Ajouter<svg class="i sm"><use href="#i-chevron"/></svg></strong></div>
+        </a>
+      <% }) %>
+    </div>
+  <% } %>
 </div>
 <%- include("partials/footer") %>

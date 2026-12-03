@@ -403,3 +403,8 @@ select.pk-native { display: none !important; }
 .dc-image { display: block; max-width: 100%; margin-top: 10px; border-radius: 4px; }
 @media (max-width: 1100px) { .embed-editor { grid-template-columns: 1fr; } .embed-preview { position: static; } }
 @media (max-width: 720px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
+/* Page « Mes serveurs » : serveurs ou ajouter Nocturne */
+.section-title { margin: 34px 0 4px; font-size: 17px; }
+.guild-card.invite { opacity: 0.85; border-style: dashed; }
+.guild-card.invite:hover { opacity: 1; }
