@@ -26,7 +26,7 @@ import { advanceQuests, periodKey } from "../src/modules/quests/service";
 import { emojiKey, parseEmojiInput } from "../src/modules/roles";
 import { isDue } from "../src/modules/scheduled";
 import { castVote, voteCounts } from "../src/modules/suggestions";
-import { escapeHtml, renderTranscript } from "../src/modules/tickets/transcript";
+import { escapeHtml, renderTranscript, resolveMentions } from "../src/modules/tickets/transcript";
 import { ticketChannelName } from "../src/modules/tickets";
 import bank from "../src/modules/trivia/questions.json";
 import { parseCustom, shuffle } from "../src/modules/trivia";
@@ -366,4 +366,24 @@ test("white-label : token chiffre, format et routage des evenements", () => {
 test("config des modules lisible via moduleConfig", () => {
   assert.equal(moduleConfig<{ prefix: string }>(G, "customcommands").prefix, "!");
   assert.equal(getGuildConfig(G).locale, "fr");
+});
+
+test("tickets : mentions lisibles dans le transcript", () => {
+  const lookup = { user: (id: string) => (id === "111111111111111111" ? "feelsman" : undefined), role: () => "Staff", channel: () => undefined };
+  assert.equal(
+    resolveMentions("Bonjour <@111111111111111111> et <@!222222222222222222>, voir <@&333333333333333333> dans <#444444444444444444>", lookup),
+    "Bonjour @feelsman et @inconnu, voir @Staff dans #salon supprimé",
+  );
+});
+
+test("composants : desactivation recursive sans toucher aux liens", async () => {
+  const { disabledComponents } = await import("../src/bot/components");
+  const row = { toJSON: () => ({ type: 1, components: [{ type: 2, style: 3, custom_id: "a" }, { type: 2, style: 5, url: "https://x" }] }) };
+  const container = { toJSON: () => ({ type: 17, components: [{ type: 10, content: "x" }, { type: 1, components: [{ type: 3, custom_id: "m" }] }, { type: 9, accessory: { type: 2, style: 1, custom_id: "b" } }] }) };
+  const [r, c] = disabledComponents([row, container]) as any[];
+  assert.equal(r.components[0].disabled, true);
+  assert.equal(r.components[1].disabled, undefined);
+  assert.equal(c.components[1].components[0].disabled, true);
+  assert.equal(c.components[2].accessory.disabled, true);
+  assert.equal(c.components[0].disabled, undefined);
 });

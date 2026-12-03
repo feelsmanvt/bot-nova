@@ -4,6 +4,7 @@ import type { AddressInfo, Server } from "node:net";
 import path from "node:path";
 import ejs from "ejs";
 import { formatDuration } from "../src/core/duration";
+import { activitySince, pushActivity, relativeTime } from "../src/core/activity";
 import { Client, PermissionFlagsBits } from "discord.js";
 import { DEFAULT_GUILD_CONFIG } from "../src/core/guildConfig";
 import { INVITE_PERMISSIONS } from "../src/web/auth";
@@ -34,7 +35,13 @@ test("la page d'accueil s'affiche avec la photo de Nocturne", async () => {
 test("les fichiers statiques sont servis", async () => {
   const css = await fetch(base + "/public/css/nocturne.css");
   assert.equal(css.status, 200);
-  assert.match(await css.text(), /--accent: #c8ccd4/);
+  const text = await css.text();
+  const versioned = await fetch(base + "/public/v/abc123/css/nocturne.css");
+  assert.equal(versioned.status, 200, "CSS servi aussi sous un chemin versionne");
+  const home = await fetch(base + "/").then((r) => r.text());
+  assert.match(home, /href="\/public\/v\/[a-z0-9]+\/css\/nocturne\.css"/);
+  assert.match(text, /--accent: #3ccfb4/);
+  assert.match(text, /svg\.i \{/, "style des icones au trait");
 });
 
 test("le dashboard exige une connexion", async () => {
@@ -120,7 +127,21 @@ test("les pages du dashboard se rendent sans erreur", async () => {
     memberCount: 12,
     locales: { fr: "Français" },
     toggleable: [{ id: "moderation", name: "Modération", description: "d", commands: ["ban"] }],
+    groups: [{ title: "Modération & sécurité", items: [{ id: "moderation", name: "Modération", icon: "i-hammer", description: "d", href: "/dashboard/42/moderation", commands: ["ban"] }] }],
+    stats: { members: 12, online: 3, enabled: 1, total: 1, commands: 50, cases: 4 },
+    botStatus: { online: true, servers: 1, users: 30, latency: 105, uptime: "2 h 14 min", tag: "Nocturne#2801" },
+    activity: [{ id: 1, at: 0, icon: "i-user-plus", title: "Arrivée", detail: "<b>bob</b>", when: "il y a 2 min" }],
+    userGuilds: [{ id: "42", name: "S", iconUrl: null }],
+    navGroups: [{ title: "Serveur", items: [{ id: "messages", name: "Textes", href: "/x", icon: "i-pen", disabled: false, toggle: false }] }],
   });
+  assert.match(overview, /toggleModule\('moderation', this\)/, "interrupteur instantane");
+  assert.match(overview, /<span class="stat-value">12 <small>· 3 en ligne<\/small>/);
+  assert.match(overview, /Latence<b>105 ms/);
+  assert.match(overview, /<symbol id="i-hammer"/, "pack d'icones inclus dans la page");
+  assert.match(overview, /<use href="#i-hammer"\/>/, "icone du module");
+  assert.doesNotMatch(overview, /🔨|🌙|📜/, "plus d'emoji dans le dashboard");
+  assert.match(overview, /&lt;b&gt;bob&lt;\/b&gt;/, "activite echappee");
+  assert.match(overview, /action="\/dashboard\/42\/locale"/);
   assert.match(overview, /Serveur &lt;test&gt;/, "le nom du serveur doit etre echappe");
   assert.match(overview, /name="_csrf" value="tok"/);
   const moderation = await ejs.renderFile(path.join(views, "guild", "moderation.ejs"), {
@@ -134,8 +155,34 @@ test("les pages du dashboard se rendent sans erreur", async () => {
   assert.match(moderation, /&lt;b&gt;/);
   const logs = await ejs.renderFile(path.join(views, "guild", "logs.ejs"), { ...common, title: "x", active: "logs", categories: ["messages", "voice"], channels: [{ id: "9", name: "général" }] });
   assert.match(logs, /channels\[voice\]/);
-  const dashboard = await ejs.renderFile(path.join(views, "dashboard.ejs"), { ...common, title: "x", guilds: [{ id: "1", name: "A", iconUrl: null, botPresent: false, inviteUrl: "https://x" }] });
-  assert.match(dashboard, /Inviter Nocturne/);
+  const dashboard = await ejs.renderFile(path.join(views, "dashboard.ejs"), { ...common, title: "x", guilds: [{ id: "1", name: "A", iconUrl: null, members: 9, enabled: 4 }] });
+  assert.match(dashboard, /href="\/dashboard\/1"/);
+  assert.match(dashboard, /4 modules actifs/);
+  assert.doesNotMatch(dashboard, /Inviter Nocturne/, "seuls les serveurs ou le bot est present sont listes");
+  const empty = await ejs.renderFile(path.join(views, "dashboard.ejs"), { ...common, title: "x", guilds: [] });
+  assert.match(empty, /Aucun serveur/);
+});
+
+test("flux d'activite : ordre, limite, filtre par id et temps relatif", () => {
+  for (let i = 0; i < 55; i++) pushActivity("act-guild", { icon: "📥", title: "Arrivée", detail: `m${i}` }, 1000 + i);
+  const all = activitySince("act-guild");
+  assert.equal(all.length, 20, "20 evenements max par lecture");
+  assert.equal(all.at(-1)!.detail, "m54", "du plus ancien au plus recent");
+  const after = activitySince("act-guild", all.at(-2)!.id);
+  assert.deepEqual(after.map((e) => e.detail), ["m54"]);
+  assert.equal(activitySince("act-guild", 0, 100).length, 50, "50 evenements gardes au plus");
+  assert.deepEqual(activitySince("autre-guild"), []);
+  assert.equal(relativeTime(0, 10_000), "à l'instant");
+  assert.equal(relativeTime(0, 3 * 60_000), "il y a 3 min");
+  assert.equal(relativeTime(0, 2 * 3_600_000), "il y a 2 h");
+  assert.equal(relativeTime(0, 3 * 86_400_000), "il y a 3 j");
+});
+
+test("routes du dashboard protegees : interrupteur, activite et langue exigent une connexion", async () => {
+  for (const [method, url] of [["POST", "/dashboard/123/toggle"], ["GET", "/dashboard/123/activity"], ["POST", "/dashboard/123/locale"]] as const) {
+    const res = await fetch(base + url, { method, redirect: "manual" });
+    assert.ok(res.status === 302 || res.status === 403, `${method} ${url} -> ${res.status}`);
+  }
 });
 
 test("formulaire des logs : seuls les salons du serveur sont acceptes", () => {
@@ -233,7 +280,7 @@ test("les pages de securite se rendent sans erreur", async () => {
   const automodHtml = await ejs.renderFile(path.join(views, "guild", "automod.ejs"), { ...common, active: "automod" });
   assert.match(automodHtml, /rules\[0\]\[conditions\]\[0\]\[type\]/);
   assert.match(automodHtml, /value="a, b"/);
-  assert.doesNotMatch(automodHtml, /<script>/, "nom de regle echappe");
+  assert.match(automodHtml, /value="&lt;script&gt;"/, "nom de regle echappe");
   await ejs.renderFile(path.join(views, "guild", "antiraid.ejs"), { ...common, active: "antiraid", raid: { active: true, startedAt: 0, reason: "test" } });
   await ejs.renderFile(path.join(views, "guild", "antinuke.ejs"), { ...common, active: "antinuke" });
   await ejs.renderFile(path.join(views, "guild", "verification.ejs"), { ...common, active: "verification", turnstile: false });

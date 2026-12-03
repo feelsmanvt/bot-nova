@@ -1,8 +1,7 @@
 <%- include("../partials/head") %>
 <%- include("../partials/sidebar") %>
 <% const v = config.verification; %>
-<h1>Vérification</h1>
-<p class="subtitle">Les nouveaux membres doivent se vérifier pour obtenir le rôle d'accès. Publie le panneau avec <code>/verification panneau</code>.</p>
+<%- include("../partials/moduleHeader", { headerId: "verification", headerTitle: "Vérification", headerDescription: "Les nouveaux membres doivent se vérifier pour obtenir le rôle d'accès. Publie le panneau avec <code>/verification panneau</code>." }) %>
 
 <form method="post" action="/dashboard/<%= guild.id %>/verification">
   <input type="hidden" name="_csrf" value="<%= csrf %>" />
@@ -11,7 +10,7 @@
     <% [["button", "Bouton", "Un clic suffit. Bloque les bots simples."], ["captcha", "Captcha image", "Code à recopier, image générée localement par Nocturne."], ["web", "Page web", "Page sur nocturne.velox-panel.org avec Cloudflare Turnstile."]].forEach(([value, label, hint]) => { %>
       <label class="inline"><input type="radio" name="mode" value="<%= value %>" <%= v.mode === value ? "checked" : "" %> /> <strong><%= label %></strong> <span class="muted small">— <%= hint %></span></label>
     <% }) %>
-    <% if (v.mode === "web" && !turnstile) { %><p class="hint">⚠️ Clés Turnstile absentes du .env : la page web affiche un simple bouton.</p><% } %>
+    <% if (v.mode === "web" && !turnstile) { %><p class="hint">Clés Turnstile absentes du .env : la page web affiche un simple bouton.</p><% } %>
   </div>
   <div class="card">
     <h2>Rôles et salon</h2>

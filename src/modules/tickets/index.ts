@@ -29,7 +29,7 @@ import { COLORS, embed, errorEmbed, successEmbed } from "../../bot/embeds";
 import type { BotModule } from "../../bot/registry";
 import type { Command, CommandContext, ComponentHandler } from "../../bot/types";
 import { logCard, targetOf } from "../logs/card";
-import { renderTranscript, type TranscriptMessage } from "./transcript";
+import { renderTranscript, resolveMentions, type MentionLookup, type TranscriptMessage } from "./transcript";
 
 export interface TicketCategory {
   id: string;
@@ -305,14 +305,20 @@ async function closeTicket(ticket: TicketRow, guild: Guild, closedBy: GuildMembe
   const messages = channel?.isTextBased() ? await fetchAll(channel) : [];
   const owner = await guild.client.users.fetch(ticket.owner_id).catch(() => null);
 
+  const lookup: MentionLookup = {
+    user: (id) => guild.members.cache.get(id)?.displayName ?? guild.client.users.cache.get(id)?.username,
+    role: (id) => guild.roles.cache.get(id)?.name,
+    channel: (id) => guild.channels.cache.get(id)?.name,
+  };
+  const readable = (text: string | null) => (text ? resolveMentions(text, lookup) : text);
   const transcriptMessages: TranscriptMessage[] = messages.map((m) => ({
     authorName: m.member?.displayName ?? m.author.username,
     authorAvatar: m.author.displayAvatarURL({ size: 64 }),
     bot: m.author.bot,
     createdAt: m.createdTimestamp,
-    content: m.content,
+    content: readable(m.content) ?? "",
     attachments: m.attachments.map((a) => ({ name: a.name, url: a.url })),
-    embeds: m.embeds.map((e) => ({ title: e.title, description: e.description })),
+    embeds: m.embeds.map((e) => ({ title: readable(e.title), description: readable(e.description) })),
   }));
   const html = renderTranscript(
     {
@@ -552,7 +558,11 @@ const ratingComponent: ComponentHandler = {
     if (ticket.rating) return interaction.reply({ embeds: [errorEmbed(ctx.t("tickets.error.alreadyRated"))] });
     const stars = Math.min(5, Math.max(1, Number(rawStars)));
     db().prepare("UPDATE tickets SET rating = ? WHERE id = ?").run(stars, ticket.id);
-    await interaction.update({ components: [] }).catch(() => null);
+    // On retire seulement la ligne d'etoiles : le bouton lien du transcript reste dans le MP.
+    const kept = interaction.message.components
+      .filter((row) => !("components" in row) || !row.components.some((c) => "customId" in c && c.customId?.startsWith("tkr:")))
+      .map((row) => row.toJSON());
+    await interaction.update({ components: kept as never }).catch(() => null);
     await interaction.followUp({ embeds: [successEmbed(ctx.t("tickets.rated", { stars: "⭐".repeat(stars) }))] }).catch(() => null);
     const guild = interaction.client.guilds.cache.get(ticket.guild_id);
     if (guild) {

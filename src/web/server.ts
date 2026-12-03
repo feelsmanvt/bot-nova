@@ -10,6 +10,8 @@ import { logger } from "../core/logger";
 import { LOCALE_NAMES } from "../i18n";
 import { MODULE_GROUPS, modules } from "../bot/registry";
 import { registerExtraRoutes } from "./extraRoutes";
+import { CUSTOM_PAGES, MODULE_ICONS } from "./moduleIcons";
+import { activitySince, relativeTime } from "../core/activity";
 import { listCases } from "../modules/moderation/service";
 import { authorizeUrl, canManageGuild, exchangeCode, inviteUrl, randomToken, requireLogin, verifyCsrf } from "./auth";
 import { conditionValue, parseAntinuke, parseAntiraid, parseAutomod, parseLogs, parseModeration, parseModules, parseVerification } from "./forms";
@@ -31,33 +33,85 @@ Object.assign(MODULE_INFO, {
   backups: { name: "Sauvegardes", description: "Snapshots du serveur et templates partageables par code." },
 });
 
-/** Modules dont la page est ecrite a la main (les autres sont generees depuis leur schema). */
-const CUSTOM_PAGES = new Set(["moderation", "logs", "automod", "antiraid", "antinuke", "verification", "backups"]);
 
 export function moduleName(id: string): string {
   return modules.find((m) => m.id === id)?.name ?? MODULE_INFO[id]?.name ?? id;
 }
 
 export function moduleHref(guildId: string, id: string): string {
+  if (id === "analytics") return `/dashboard/${guildId}/analytics`;
   return CUSTOM_PAGES.has(id) ? `/dashboard/${guildId}/${id}` : `/dashboard/${guildId}/m/${id}`;
 }
 
+
+
+/** Couleur de l'icone de chaque module (cartes de la vue d'ensemble). */
+export const MODULE_COLORS: Record<string, string> = {
+  moderation: "#2dd4bf",
+  logs: "#94a3b8",
+  automod: "#38bdf8",
+  antiraid: "#f87171",
+  antinuke: "#fb923c",
+  verification: "#34d399",
+  backups: "#a78bfa",
+  appeals: "#facc15",
+  roles: "#f472b6",
+  welcome: "#a78bfa",
+  invites: "#60a5fa",
+  suggestions: "#fde047",
+  tickets: "#2dd4bf",
+  applications: "#c084fc",
+  levels: "#4ade80",
+  bump: "#22d3ee",
+  giveaways: "#f472b6",
+  quests: "#fbbf24",
+  polls: "#818cf8",
+  trivia: "#f9a8d4",
+  customcommands: "#60a5fa",
+  scheduled: "#fb7185",
+  analytics: "#2dd4bf",
+  economy: "#facc15",
+  games: "#a3e635",
+};
+
+const ASSET_VERSION = Date.now().toString(36);
+
+/** Duree lisible : "15 j 3 h", "2 h 14 min", "45 s". */
+export function uptimeText(seconds: number): string {
+  const d = Math.floor(seconds / 86400);
+  const h = Math.floor((seconds % 86400) / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  if (d) return `${d} j ${h} h`;
+  if (h) return `${h} h ${m} min`;
+  if (m) return `${m} min`;
+  return `${Math.floor(seconds)} s`;
+}
+
+interface NavItem {
+  id: string;
+  name: string;
+  href: string;
+  icon: string;
+  disabled: boolean;
+  /** Affiche le voyant actif/inactif. */
+  toggle: boolean;
+}
+
 /** Menu lateral : groupes de modules + pages transverses. */
-function navGroups(guildId: string) {
+function navGroups(guildId: string): { title: string; items: NavItem[] }[] {
   const enabled = getGuildConfig(guildId).modules;
   const groups = MODULE_GROUPS.map((grp) => ({
     title: grp.title,
     items: grp.ids
       .filter((id) => modules.some((m) => m.id === id))
-      .map((id) => ({ id, name: moduleName(id), href: moduleHref(guildId, id), disabled: enabled[id] === false })),
+      .map((id) => ({ id, name: moduleName(id), href: moduleHref(guildId, id), icon: MODULE_ICONS[id] ?? "i-grid", disabled: enabled[id] === false, toggle: true })),
   }));
   groups.push({
-    title: "Serveur",
+    title: "Bot",
     items: [
-      { id: "analytics-page", name: "Statistiques", href: `/dashboard/${guildId}/analytics`, disabled: enabled.analytics === false },
-      { id: "appeals-list", name: "Appels reçus", href: `/dashboard/${guildId}/appeals`, disabled: enabled.appeals === false },
-      { id: "messages", name: "Textes du bot", href: `/dashboard/${guildId}/messages`, disabled: false },
-      { id: "whitelabel", name: "White-label", href: `/dashboard/${guildId}/whitelabel`, disabled: false },
+      { id: "appeals-list", name: "Appels reçus", href: `/dashboard/${guildId}/appeals`, icon: "i-inbox", disabled: enabled.appeals === false, toggle: false },
+      { id: "messages", name: "Textes du bot", href: `/dashboard/${guildId}/messages`, icon: "i-pen", disabled: false, toggle: false },
+      { id: "whitelabel", name: "White-label", href: `/dashboard/${guildId}/whitelabel`, icon: "i-id", disabled: false, toggle: false },
     ],
   });
   return groups;
@@ -105,6 +159,8 @@ export function createApp(client: Client): express.Express {
   app.set("trust proxy", 1); // derriere le tunnel Cloudflare
   app.disable("x-powered-by");
 
+  // Version dans le chemin (et non en ?v=) : le cache Cloudflare de la zone ignore les parametres d'URL.
+  app.use("/public/v/:version", express.static(path.join(webRoot, "public"), { maxAge: "30d", immutable: true }));
   app.use("/public", express.static(path.join(webRoot, "public"), { maxAge: "7d" }));
   app.use(express.urlencoded({ extended: true, limit: "100kb" }));
   app.use(
@@ -125,6 +181,9 @@ export function createApp(client: Client): express.Express {
     res.locals.user = req.session?.user ?? null;
     res.locals.csrf = req.session?.csrf ?? "";
     res.locals.botName = client.user?.username ?? "Nocturne";
+    res.locals.botOnline = client.isReady();
+    // Change a chaque demarrage : le navigateur recharge le CSS apres une mise a jour.
+    res.locals.assetVersion = ASSET_VERSION;
     res.locals.path = req.path;
     next();
   });
@@ -164,9 +223,18 @@ export function createApp(client: Client): express.Express {
   });
 
   // ---- Dashboard ----
+  // Seuls les serveurs ou Nocturne est deja present (bot prive : pas de liste d'invitations).
   app.get("/dashboard", requireLogin, (req, res) => {
-    const guilds = (req.session!.guilds ?? []).map((g) => ({ ...g, iconUrl: guildIcon(g), botPresent: client.guilds.cache.has(g.id), inviteUrl: inviteUrl(g.id) }));
-    guilds.sort((a, b) => Number(b.botPresent) - Number(a.botPresent) || a.name.localeCompare(b.name));
+    const guilds = (req.session!.guilds ?? [])
+      .filter((g) => client.guilds.cache.has(g.id))
+      .map((g) => {
+        const live = client.guilds.cache.get(g.id)!;
+        const enabled = Object.values(getGuildConfig(g.id).modules).filter(Boolean).length;
+        return { ...g, name: live.name, iconUrl: live.iconURL({ size: 128 }) ?? guildIcon(g), members: live.memberCount, enabled };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+    // Si le bot est present en un seul exemplaire, on ouvre directement son dashboard.
+    if (guilds.length === 1 && req.query.liste !== "1") return res.redirect(`/dashboard/${guilds[0].id}`);
     res.render("dashboard", { title: "Mes serveurs", guilds });
   });
 
@@ -181,6 +249,13 @@ export function createApp(client: Client): express.Express {
     res.locals.config = getGuildConfig(guild.id);
     res.locals.saved = req.query.saved === "1";
     res.locals.navGroups = navGroups(guild.id);
+    // Selecteur de serveur de la barre du haut : serveurs geres ou Nocturne est present.
+    res.locals.userGuilds = (req.session!.guilds ?? [])
+      .filter((sg) => client.guilds.cache.has(sg.id))
+      .map((sg) => {
+        const live = client.guilds.cache.get(sg.id)!;
+        return { id: live.id, name: live.name, iconUrl: live.iconURL({ size: 64 }) };
+      });
     res.locals.discordGuild = guild;
     next();
   });
@@ -190,8 +265,61 @@ export function createApp(client: Client): express.Express {
     const guild = g(req, res);
     const toggleable = modules
       .filter((m) => m.toggleable)
-      .map((m) => ({ id: m.id, name: moduleName(m.id), description: m.description ?? MODULE_INFO[m.id]?.description ?? "", href: moduleHref(guild.id, m.id), commands: m.commands.map((c) => c.data.name) }));
-    res.render("guild/overview", { title: guild.name, active: "overview", toggleable, locales: LOCALE_NAMES, memberCount: guild.memberCount });
+      .map((m) => ({
+        id: m.id,
+        name: moduleName(m.id),
+        icon: MODULE_ICONS[m.id] ?? "i-grid",
+        color: MODULE_COLORS[m.id] ?? "#2dd4bf",
+        description: m.description ?? MODULE_INFO[m.id]?.description ?? "",
+        href: moduleHref(guild.id, m.id),
+        commands: m.commands.map((c) => c.data.name),
+      }));
+    const groups = MODULE_GROUPS.map((grp) => ({ title: grp.title, items: grp.ids.map((id) => toggleable.find((t) => t.id === id)).filter((t): t is (typeof toggleable)[number] => !!t) }));
+    const cfg = getGuildConfig(guild.id);
+    const stats = {
+      members: guild.memberCount,
+      online: guild.members.cache.filter((m) => m.presence && m.presence.status !== "offline").size,
+      enabled: toggleable.filter((t) => cfg.modules[t.id] !== false).length,
+      total: toggleable.length,
+      commands: modules.reduce((n, m) => n + m.commands.length, 0),
+      cases: listCases(guild.id, undefined, 1)[0]?.caseNumber ?? 0,
+    };
+    const botStatus = {
+      online: client.isReady(),
+      servers: client.guilds.cache.size,
+      users: client.guilds.cache.reduce((n, gg) => n + gg.memberCount, 0),
+      latency: Math.max(0, Math.round(client.ws.ping)),
+      uptime: uptimeText(process.uptime()),
+      tag: client.user?.tag ?? "Nocturne",
+    };
+    const activity = activitySince(guild.id, 0, 8)
+      .reverse()
+      .map((e) => ({ ...e, when: relativeTime(e.at) }));
+    res.render("guild/overview", { title: guild.name, active: "overview", toggleable, groups, stats, botStatus, activity, locales: LOCALE_NAMES, memberCount: guild.memberCount });
+  });
+
+  // Langue seule (ne touche pas aux modules, que les interrupteurs instantanes gerent).
+  guildRouter.post("/locale", (req, res) => {
+    const guild = g(req, res);
+    const locale = String(req.body.locale ?? "");
+    if (locale in LOCALE_NAMES) updateGuildConfig(guild.id, { locale });
+    res.redirect(`/dashboard/${guild.id}?saved=1`);
+  });
+
+  // Interrupteur instantane d'un module (vue d'ensemble), sans recharger la page.
+  guildRouter.post("/toggle", (req, res) => {
+    const guild = g(req, res);
+    const id = String(req.body.module ?? "");
+    if (!modules.some((m) => m.id === id && m.toggleable)) return res.status(400).json({ ok: false, error: "Module inconnu" });
+    const enabled = req.body.enabled === "1" || req.body.enabled === "true";
+    updateGuildConfig(guild.id, { modules: { [id]: enabled } });
+    res.json({ ok: true, module: id, enabled });
+  });
+
+  // Activite recente (notifications en direct), apres l'evenement `after`.
+  guildRouter.get("/activity", (req, res) => {
+    const after = Number(req.query.after) || 0;
+    res.json(activitySince(g(req, res).id, after).map((e) => ({ ...e, when: relativeTime(e.at) })));
   });
   guildRouter.post("/", (req, res) => {
     const guild = g(req, res);

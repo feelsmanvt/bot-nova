@@ -12,7 +12,7 @@
         <span class="lb-rank">#<%= r.rank %></span>
         <img src="<%= r.avatar %>" alt="" width="40" height="40" loading="lazy" />
         <div class="lb-main">
-          <div class="lb-name"><%= r.name %><% if (r.prestige) { %> <span class="badge">✦ <%= r.prestige %></span><% } %></div>
+          <div class="lb-name"><%= r.name %><% if (r.prestige) { %> <span class="badge">Prestige <%= r.prestige %></span><% } %></div>
           <div class="lb-bar"><span style="width: <%= r.percent %>%"></span></div>
           <div class="muted small"><%= r.xp.toLocaleString("fr-FR") %> XP · <%= r.messages.toLocaleString("fr-FR") %> messages · <%= Math.round(r.voice / 60) %> h en vocal</div>
         </div>

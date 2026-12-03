@@ -6,7 +6,7 @@ import { PermissionFlagsBits, PermissionsBitField, ChannelType } from "discord.j
 import { DEFAULT_GUILD_CONFIG, type GuildConfig } from "../src/core/guildConfig";
 import { RateWindow } from "../src/core/rateWindow";
 import { capsPercent, evaluateRule, extractDomains, findBadWord, findViolation, isDomainAllowed, safeRegex, SpamTracker, type MessageFacts } from "../src/modules/automod/engine";
-import { overwriteState } from "../src/modules/antiraid/lockdown";
+import { overwriteState, restoredBits } from "../src/modules/antiraid/lockdown";
 import { isExempt } from "../src/modules/antinuke";
 import { codeMatches, randomCode, renderCaptcha } from "../src/modules/verification/captcha";
 import { createVerifyToken, readVerifyToken } from "../src/modules/verification/token";
@@ -111,6 +111,20 @@ test("lockdown : lecture de l'etat d'une surcharge", () => {
   assert.equal(overwriteState(undefined, flag), "neutral");
   assert.equal(overwriteState({ allow: new PermissionsBitField(flag), deny: new PermissionsBitField() } as never, flag), "allow");
   assert.equal(overwriteState({ allow: new PermissionsBitField(), deny: new PermissionsBitField(flag) } as never, flag), "deny");
+});
+
+test("lockdown : restauration exacte des permissions @everyone", () => {
+  const { SendMessages: send, SendMessagesInThreads: threads, CreatePublicThreads: create, ViewChannel: view, AddReactions: react } = PermissionFlagsBits;
+  const locked = { allow: 0n, deny: send | threads | create };
+  const neutral = { send: "neutral", threads: "neutral", create: "neutral" } as const;
+  // Salon sans override avant le raid : resultat vide, donc l'override sera supprime (resynchro categorie).
+  assert.deepEqual(restoredBits(locked, neutral), { allow: 0n, deny: 0n });
+  // Les autres permissions deja presentes sont conservees.
+  assert.deepEqual(restoredBits({ allow: view, deny: send | threads | create | react }, neutral), { allow: view, deny: react });
+  // Les etats d'origine des trois permissions sont remis.
+  assert.deepEqual(restoredBits(locked, { send: "allow", threads: "deny", create: "neutral" }), { allow: send, deny: threads });
+  // Cache encore dans l'etat d'avant le verrouillage : meme resultat.
+  assert.deepEqual(restoredBits({ allow: 0n, deny: 0n }, neutral), { allow: 0n, deny: 0n });
 });
 
 test("anti-nuke : exemptions", () => {

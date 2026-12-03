@@ -244,7 +244,7 @@ const casier: Command = {
     const points = activeStrikePoints(interaction.guildId, user.id, ctx.config.moderation.strikeExpiryDays);
     const lines = cases.map(
       (c) =>
-        `${c.active ? "" : "~~"}\`#${c.caseNumber}\` **${ctx.t(`mod.type.${c.type}`)}** <t:${Math.floor(c.createdAt / 1000)}:d> — ${c.reason ?? ctx.t("mod.noReason")}${c.active ? "" : "~~"}`,
+        `${c.active ? "" : "~~"}\`#${c.caseNumber}\` **${ctx.t(`mod.type.${c.type}`)}** <t:${Math.floor(c.createdAt / 1000)}:d> — ${c.reason ?? ctx.t("mod.noReason")}${c.active ? "" : `~~ *(${ctx.t("mod.case.revoked")})*`}`,
     );
     await interaction.reply({
       embeds: [

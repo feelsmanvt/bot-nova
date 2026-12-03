@@ -1,6 +1,7 @@
 import type { Guild, GuildMember, User } from "discord.js";
 import { formatDuration, MAX_TIMEOUT_MS } from "../../core/duration";
 import { config } from "../../config";
+import { pushActivity } from "../../core/activity";
 import { getGuildConfig, isModuleEnabled } from "../../core/guildConfig";
 import { logger } from "../../core/logger";
 import { cancelTasks, scheduleTask } from "../../core/scheduler";
@@ -45,7 +46,7 @@ type CardUser = Pick<User, "id" | "username" | "displayAvatarURL">;
  */
 export function caseCard(c: ModCase, user: CardUser, ctx: Ctx, dmSent: boolean | null) {
   let label = ctx.t(`mod.type.${c.type}`);
-  if (c.points) label += ` (+${c.points} ${ctx.t("mod.case.points").toLowerCase()})`;
+  if (c.points) label += ` (+${c.points} ${ctx.t(c.points === 1 ? "mod.case.point" : "mod.case.points").toLowerCase()})`;
   const footer: string[] = [];
   if (dmSent !== null) footer.push(dmSent ? ctx.t("logs.card.dmSent") : ctx.t("logs.card.dmFailed"));
   footer.push(ctx.t("logs.card.case", { number: c.caseNumber, mod: `<@${c.moderatorId}>` }));
@@ -78,6 +79,7 @@ async function notifyUser(user: User, guild: Guild, c: ModCase, ctx: Ctx): Promi
 async function record(guild: Guild, user: User, ctx: Ctx, input: Parameters<typeof createCase>[0], notify = true): Promise<ModCase> {
   const c = createCase(input);
   const dmSent = notify ? await notifyUser(user, guild, c, ctx) : null;
+  pushActivity(guild.id, { icon: "i-hammer", title: `${ctx.t(`mod.type.${c.type}`)} #${c.caseNumber}`, detail: user.username });
   await sendLogCard(guild, "moderation", caseCard(c, user, ctx, dmSent));
   return c;
 }

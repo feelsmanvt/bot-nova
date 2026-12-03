@@ -1,8 +1,7 @@
 <%- include("../partials/head") %>
 <%- include("../partials/sidebar") %>
 <% const an = config.antinuke; %>
-<h1>Anti-nuke</h1>
-<p class="subtitle">Surveille le journal d'audit : un compte qui supprime salons ou rôles, bannit, expulse ou crée des webhooks en masse est neutralisé immédiatement. Le propriétaire du serveur n'est jamais visé.</p>
+<%- include("../partials/moduleHeader", { headerId: "antinuke", headerTitle: "Anti-nuke", headerDescription: "Surveille le journal d'audit : un compte qui supprime salons ou rôles, bannit, expulse ou crée des webhooks en masse est neutralisé immédiatement. Le propriétaire du serveur n'est jamais visé." }) %>
 
 <form method="post" action="/dashboard/<%= guild.id %>/antinuke">
   <input type="hidden" name="_csrf" value="<%= csrf %>" />

@@ -1,13 +1,26 @@
 <%- include("../partials/head") %>
 <%- include("../partials/sidebar") %>
-<h1><%= settings.title %></h1>
-<p class="subtitle"><%- settings.description %></p>
-<% if (typeof extraTop !== "undefined" && extraTop) { %><div class="card"><%- extraTop %></div><% } %>
-<form method="post" action="/dashboard/<%= guild.id %>/m/<%= moduleId %>">
-  <input type="hidden" name="_csrf" value="<%= csrf %>" />
+<%- include("../partials/moduleHeader", { headerId: moduleId, headerTitle: settings.title, headerDescription: settings.description, headerIcon: typeof icon !== "undefined" ? icon : null }) %>
+
+<% if (settings.fields.length) { %>
+  <form method="post" action="/dashboard/<%= guild.id %>/m/<%= moduleId %>">
+    <input type="hidden" name="_csrf" value="<%= csrf %>" />
+    <div class="card">
+      <%- include("../partials/fields", { fields: settings.fields, values: values, prefix: "", opts, displayValue }) %>
+    </div>
+    <div class="form-actions sticky-actions"><button class="btn" type="submit"><svg class="i"><use href="#i-save"/></svg>Enregistrer</button></div>
+  </form>
+<% } else { %>
+  <div class="card muted">Ce module n'a pas de réglage : il fonctionne avec ses commandes.</div>
+<% } %>
+
+<% if (typeof commandList !== "undefined" && commandList.length) { %>
   <div class="card">
-    <%- include("../partials/fields", { fields: settings.fields, values: values, prefix: "", opts, displayValue }) %>
+    <h2><svg class="i"><use href="#i-terminal"/></svg>Commandes</h2>
+    <% commandList.forEach(c => { %>
+      <div class="cmd"><code>/<%= c.name %><%= c.subcommands.length ? " " + c.subcommands.join(" | ") : "" %></code><span><%= c.description %></span></div>
+    <% }) %>
   </div>
-  <div class="form-actions"><button class="btn" type="submit">Enregistrer</button></div>
-</form>
+<% } %>
+
 <%- include("../partials/sidebar-end") %>

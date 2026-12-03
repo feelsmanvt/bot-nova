@@ -7,8 +7,7 @@
   const TYPE_LABELS = { warn: "Avertissement", mute: "Mute", unmute: "Fin du mute", kick: "Expulsion", ban: "Ban", tempban: "Ban temporaire", unban: "Débannissement", purge: "Purge" };
   const TYPE_BADGE = { warn: "warn", mute: "warn", kick: "danger", ban: "danger", tempban: "danger", unmute: "on", unban: "on", purge: "" };
 %>
-<h1>Modération</h1>
-<p class="subtitle">Barème des strikes, escalade automatique et historique des sanctions.</p>
+<%- include("../partials/moduleHeader", { headerId: "moderation", headerTitle: "Modération", headerDescription: "Barème des strikes, escalade automatique et historique des sanctions." }) %>
 
 <form method="post" action="/dashboard/<%= guild.id %>/moderation">
   <input type="hidden" name="_csrf" value="<%= csrf %>" />

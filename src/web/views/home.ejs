@@ -3,27 +3,45 @@
 <div class="page">
   <section class="hero">
     <div>
-      <h1>Nocturne</h1>
-      <p class="tagline">Le gardien silencieux du serveur. Modération, logs, tickets, niveaux et économie, configurés depuis un seul dashboard.</p>
+      <span class="eyebrow"><svg class="i"><use href="#i-moon"/></svg>Bot Discord privé · tout-en-un</span>
+      <h1><span>Nocturne</span> veille sur ton serveur.</h1>
+      <p class="tagline">Modération, sécurité anti-raid, tickets, niveaux, économie et mini-jeux, réglés depuis un seul dashboard et sans service externe.</p>
       <div class="row">
         <% if (user) { %>
-          <a class="btn" href="/dashboard">Ouvrir le dashboard</a>
+          <a class="btn big" href="/dashboard">Ouvrir le dashboard<svg class="i"><use href="#i-chevron"/></svg></a>
         <% } else { %>
-          <a class="btn" href="/login">Se connecter avec Discord</a>
+          <a class="btn big" href="/login">Se connecter avec Discord</a>
+          <a class="btn big ghost" href="#fonctions">Voir les fonctions</a>
         <% } %>
+      </div>
+      <div class="hero-stats">
+        <div><strong>26</strong><span>modules</span></div>
+        <div><strong>50</strong><span>commandes slash</span></div>
+        <div><strong>3</strong><span>langues</span></div>
+        <div><strong><%= guildCount %></strong><span>serveur<%= guildCount > 1 ? "s" : "" %></span></div>
       </div>
     </div>
     <div class="hero-art"><img src="/public/img/nocturne.jpg" alt="Nocturne, un ange aux ailes noires tombant dans la lumière" /></div>
   </section>
 
-  <div class="section-title">Ce que fait Nocturne</div>
+  <div class="section-title" id="fonctions">Fonctions</div>
   <div class="features">
-    <div class="feature"><h3>Modération</h3><p>Sanctions temporisées, strikes avec escalade automatique, casier par membre.</p></div>
-    <div class="feature"><h3>Logs détaillés</h3><p>Messages, membres, vocal, modération et serveur, chacun dans son salon.</p></div>
-    <div class="feature"><h3>Sécurité</h3><p>Anti-raid, anti-nuke, vérification à l'arrivée et sauvegardes du serveur.</p></div>
-    <div class="feature"><h3>Communauté</h3><p>Niveaux, giveaways, suggestions, rappels de bump et quêtes.</p></div>
-    <div class="feature"><h3>Support</h3><p>Tickets avec formulaires, transcripts web et candidatures.</p></div>
-    <div class="feature"><h3>Économie</h3><p>Monnaie, boutique et mini-jeux, sans service externe.</p></div>
+    <div class="feature"><span class="ico"><svg class="i"><use href="#i-hammer"/></svg></span><h3>Modération</h3><p>Ban, mute et warn avec strikes et escalade automatique, casier par membre, purge filtrée.</p></div>
+    <div class="feature"><span class="ico"><svg class="i"><use href="#i-shield"/></svg></span><h3>Sécurité</h3><p>AutoMod à règles, anti-raid, anti-nuke, vérification par captcha ou page web.</p></div>
+    <div class="feature"><span class="ico"><svg class="i"><use href="#i-scroll"/></svg></span><h3>Logs</h3><p>Chaque événement en carte, avec la photo du membre concerné.</p></div>
+    <div class="feature"><span class="ico"><svg class="i"><use href="#i-ticket"/></svg></span><h3>Tickets</h3><p>Formulaire, prise en charge, priorité, transcript web et note de satisfaction.</p></div>
+    <div class="feature"><span class="ico"><svg class="i"><use href="#i-trending"/></svg></span><h3>Niveaux</h3><p>XP par message et en vocal, rôles par palier, prestige, carte de rang et classement public.</p></div>
+    <div class="feature"><span class="ico"><svg class="i"><use href="#i-gift"/></svg></span><h3>Communauté</h3><p>Giveaways, quêtes, sondages, quiz, suggestions et rappels de bump.</p></div>
+    <div class="feature"><span class="ico"><svg class="i"><use href="#i-dice"/></svg></span><h3>Économie et jeux</h3><p>Monnaie, boutique de rôles, blackjack, machine à sous, pile ou face.</p></div>
+    <div class="feature"><span class="ico"><svg class="i"><use href="#i-pen"/></svg></span><h3>Personnalisation</h3><p>Chaque texte modifiable, 3 langues, et ton propre bot en white-label.</p></div>
+  </div>
+
+  <div class="cta">
+    <div>
+      <h2>Dashboard</h2>
+      <p class="muted" style="margin: 0;">Connexion avec Discord : seuls les serveurs où Nocturne est présent s'affichent.</p>
+    </div>
+    <a class="btn big" href="<%= user ? '/dashboard' : '/login' %>"><%= user ? "Ouvrir le dashboard" : "Connexion Discord" %></a>
   </div>
 </div>
 <%- include("partials/footer") %>
