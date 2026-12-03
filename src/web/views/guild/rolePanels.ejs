@@ -1,0 +1,254 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<%
+  const p = editing && !isNew ? editing : { id: "", name: "", type: "buttons", channelId: null, messageId: null, title: "", description: "", color: null, image: "", thumbnail: "", maxValues: 25, items: [] };
+  const hex = (n) => "#" + (typeof n === "number" ? n : 0xc8ccd4).toString(16).padStart(6, "0");
+  const typeLabel = { buttons: "Boutons", select: "Menu déroulant", reactions: "Réactions" };
+  const STYLES = [["secondary", "Gris"], ["primary", "Bleu"], ["success", "Vert"], ["danger", "Rouge"]];
+%>
+<div class="head">
+  <div class="row" style="gap: 14px; align-items: flex-start;">
+    <span class="ico"><svg class="i"><use href="#i-tag"/></svg></span>
+    <div>
+      <h1>Panneaux de rôles</h1>
+      <p class="sub">Les membres choisissent leurs rôles eux-mêmes : boutons, menu déroulant ou réactions sous le message. Chaque bouton peut avoir son texte et son image (emoji, y compris ceux de ton serveur).</p>
+    </div>
+  </div>
+  <a class="btn" href="?nouveau=1"><svg class="i"><use href="#i-tag"/></svg>Nouveau panneau</a>
+</div>
+
+<% if (error) { %><div class="notice error-notice"><svg class="i"><use href="#i-alert"/></svg><%= error %></div><% } %>
+<% if (published) { %><div class="notice"><svg class="i"><use href="#i-check"/></svg>Panneau publié sur Discord.</div><% } %>
+
+<div class="rp-layout">
+  <nav class="rp-list" aria-label="Panneaux">
+    <% if (!panels.length) { %><p class="hint">Aucun panneau pour l'instant.</p><% } %>
+    <% panels.forEach((x) => { %>
+      <a class="rp-item <%= !isNew && editing && editing.id === x.id ? 'active' : '' %>" href="?id=<%= x.id %>">
+        <strong><%= x.name %></strong>
+        <span class="muted small"><%= typeLabel[x.type] %> · <%= x.items.length %> rôle(s) · <%= x.messageId ? "publié" : "brouillon" %></span>
+      </a>
+    <% }) %>
+    <% if (isNew) { %><span class="rp-item active"><strong>Nouveau panneau</strong><span class="muted small">brouillon</span></span><% } %>
+  </nav>
+
+  <form method="post" action="/dashboard/<%= guild.id %>/roles-panels" class="rp-editor" id="rp-form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>" />
+    <input type="hidden" name="id" value="<%= p.id %>" />
+    <input type="hidden" name="action" value="save" id="rp-action" />
+
+    <div class="card">
+      <h2>Message</h2>
+      <div class="grid-2">
+        <div>
+          <label for="rp-name">Nom (visible seulement ici)</label>
+          <input id="rp-name" type="text" name="name" maxlength="60" value="<%= p.name %>" placeholder="ex : Rôles de jeux" />
+        </div>
+        <div>
+          <label for="rp-channel">Salon du panneau</label>
+          <select id="rp-channel" name="channelId">
+            <option value="">— Choisir —</option>
+            <% channels.forEach((c) => { %><option value="<%= c.id %>" <%= p.channelId === c.id ? "selected" : "" %>>#<%= c.name %></option><% }) %>
+          </select>
+        </div>
+      </div>
+      <label>Type</label>
+      <div class="viz-views rp-types" role="radiogroup">
+        <% ["buttons", "select", "reactions"].forEach((t) => { %>
+          <label class="viz-view"><input type="radio" name="type" value="<%= t %>" <%= p.type === t ? "checked" : "" %> /> <%= typeLabel[t] %></label>
+        <% }) %>
+      </div>
+      <label for="rp-title">Titre</label>
+      <input id="rp-title" type="text" name="title" maxlength="256" value="<%= p.title %>" placeholder="🌙 Rôles" />
+      <label for="rp-desc">Texte</label>
+      <textarea id="rp-desc" name="description" rows="3" maxlength="4000" placeholder="Vide = liste des rôles proposés"><%= p.description %></textarea>
+      <div class="grid-3">
+        <div>
+          <label class="inline"><input type="checkbox" name="colorOn" <%= p.color !== null ? "checked" : "" %> /> Couleur</label>
+          <input type="color" name="color" value="<%= hex(p.color) %>" aria-label="Couleur" />
+        </div>
+        <div>
+          <label for="rp-image">Grande image (https://…)</label>
+          <input id="rp-image" type="text" name="image" value="<%= p.image %>" placeholder="https://…" />
+        </div>
+        <div>
+          <label for="rp-thumb">Miniature (https://…)</label>
+          <input id="rp-thumb" type="text" name="thumbnail" value="<%= p.thumbnail %>" placeholder="https://…" />
+        </div>
+      </div>
+      <div class="rp-only-select">
+        <label for="rp-max">Rôles choisis au maximum (menu)</label>
+        <input id="rp-max" type="number" name="maxValues" min="1" max="25" value="<%= p.maxValues %>" />
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Rôles proposés</h2>
+      <p class="hint rp-hint-buttons">Texte du bouton au choix (vide = nom du rôle ; vide + emoji = emoji seul). L'image d'un bouton est un emoji : unicode ou emoji de ton serveur. <%= limits.buttons %> boutons max.</p>
+      <p class="hint rp-hint-select">Chaque rôle devient une option du menu, avec son texte, son emoji et une description. <%= limits.select %> options max.</p>
+      <p class="hint rp-hint-reactions">Chaque rôle a besoin d'un emoji différent : les membres réagissent avec. <%= limits.reactions %> réactions max.</p>
+      <div id="rp-items">
+        <% p.items.forEach((it, i) => { %>
+          <%- include("../partials/rolePanelItem", { i, it, roles, STYLES }) %>
+        <% }) %>
+      </div>
+      <button type="button" class="btn secondary small" id="rp-add">+ Ajouter un rôle</button>
+      <template id="rp-template"><%- include("../partials/rolePanelItem", { i: "__I__", it: { roleId: "", label: "", emoji: "", description: "", style: "secondary" }, roles, STYLES }) %></template>
+    </div>
+
+    <div class="form-actions sticky-actions rp-actions">
+      <button class="btn secondary" type="submit" data-action="save"><svg class="i"><use href="#i-save"/></svg>Enregistrer</button>
+      <button class="btn" type="submit" data-action="publish"><svg class="i"><use href="#i-rocket"/></svg><%= p.messageId ? "Mettre à jour le message" : "Publier sur Discord" %></button>
+      <% if (p.id) { %><button class="btn danger" type="button" id="rp-delete">Supprimer</button><% } %>
+    </div>
+  </form>
+
+  <aside class="rp-preview-col">
+    <div class="embed-preview" id="rp-preview" aria-label="Aperçu"></div>
+    <% if (p.messageId) { %><p class="hint">Déjà publié : « Mettre à jour » modifie le message existant au lieu d'en envoyer un nouveau.</p><% } %>
+  </aside>
+</div>
+
+<div class="rp-emoji-pop" id="rp-emoji-pop" hidden>
+  <input type="search" class="pk-search" placeholder="Rechercher un emoji…" id="rp-emoji-search" aria-label="Rechercher un emoji" />
+  <div class="rp-emoji-grid" id="rp-emoji-grid"></div>
+</div>
+
+<script type="application/json" id="rp-data"><%- JSON.stringify({ roles, emojis }) %></script>
+<script>
+  (function () {
+    var data = JSON.parse(document.getElementById("rp-data").textContent);
+    var form = document.getElementById("rp-form");
+    var list = document.getElementById("rp-items");
+    var tpl = document.getElementById("rp-template").innerHTML;
+    var COMMON = ["🎮", "🎨", "🎵", "📚", "💻", "⚽", "🎬", "📢", "🔔", "🌙", "⭐", "🔥", "❤️", "💙", "💚", "💜", "🖤", "🤍", "✅", "❌", "🍿", "🧩", "🏆", "🎉"];
+    var rolesById = {};
+    data.roles.forEach(function (r) { rolesById[r.id] = r; });
+    var emojiById = {};
+    data.emojis.forEach(function (e) { emojiById[e.id] = e; });
+
+    function F(n) { return form.elements.namedItem(n); }
+    function type() { return (form.querySelector("input[name=type]:checked") || {}).value || "buttons"; }
+    function reindex() {
+      list.querySelectorAll(".rp-row").forEach(function (row, i) {
+        row.querySelectorAll("[data-name]").forEach(function (el) { el.name = "items[" + i + "][" + el.dataset.name + "]"; });
+      });
+    }
+    function syncType() {
+      var t = type();
+      form.dataset.type = t;
+      document.querySelectorAll(".rp-only-select").forEach(function (e) { e.hidden = t !== "select"; });
+      ["buttons", "select", "reactions"].forEach(function (k) { document.querySelector(".rp-hint-" + k).hidden = t !== k; });
+      render();
+    }
+    function addRow() {
+      var wrap = document.createElement("div");
+      wrap.innerHTML = tpl.replace(/__I__/g, String(list.children.length));
+      var row = wrap.firstElementChild;
+      list.appendChild(row);
+      if (window.NocturnePicker) row.querySelectorAll("select").forEach(window.NocturnePicker.enhance);
+      reindex();
+      render();
+    }
+    document.getElementById("rp-add").addEventListener("click", addRow);
+    list.addEventListener("click", function (e) {
+      var rm = e.target.closest("[data-remove]");
+      if (rm) { rm.closest(".rp-row").remove(); reindex(); render(); }
+      var pick = e.target.closest("[data-emoji-pick]");
+      if (pick) openPicker(pick.closest(".rp-row").querySelector("[data-name=emoji]"), pick);
+    });
+    form.addEventListener("input", render);
+    form.addEventListener("change", function (e) { if (e.target.name === "type") syncType(); else render(); });
+    form.querySelectorAll("[data-action]").forEach(function (b) {
+      b.addEventListener("click", function () { document.getElementById("rp-action").value = b.dataset.action; reindex(); });
+    });
+    var del = document.getElementById("rp-delete");
+    if (del) del.addEventListener("click", function () {
+      if (!del.dataset.confirm) { del.dataset.confirm = "1"; del.textContent = "Confirmer (supprime aussi le message)"; return; }
+      document.getElementById("rp-action").value = "delete";
+      form.submit();
+    });
+
+    // ---- Choix d'emoji : emojis du serveur + quelques emojis courants ----
+    var pop = document.getElementById("rp-emoji-pop"), grid = document.getElementById("rp-emoji-grid"), search = document.getElementById("rp-emoji-search");
+    var target = null;
+    function fillGrid() {
+      var q = search.value.trim().toLowerCase();
+      grid.textContent = "";
+      data.emojis.filter(function (e) { return !q || e.name.toLowerCase().indexOf(q) !== -1; }).forEach(function (e) {
+        var b = document.createElement("button"); b.type = "button"; b.title = ":" + e.name + ":";
+        var img = document.createElement("img"); img.src = e.url; img.alt = e.name; b.appendChild(img);
+        b.addEventListener("click", function () { choose((e.animated ? "a:" : "") + e.name + ":" + e.id); });
+        grid.appendChild(b);
+      });
+      if (!q) COMMON.forEach(function (u) {
+        var b = document.createElement("button"); b.type = "button"; b.textContent = u;
+        b.addEventListener("click", function () { choose(u); });
+        grid.appendChild(b);
+      });
+    }
+    function choose(v) { if (target) { target.value = v; target.dispatchEvent(new Event("input", { bubbles: true })); } closePicker(); }
+    function openPicker(input, anchor) {
+      target = input; search.value = ""; fillGrid(); pop.hidden = false;
+      var r = anchor.getBoundingClientRect();
+      pop.style.top = (window.scrollY + r.bottom + 6) + "px";
+      pop.style.left = Math.min(window.scrollX + r.left, window.scrollX + window.innerWidth - 300) + "px";
+      search.focus();
+    }
+    function closePicker() { pop.hidden = true; target = null; }
+    search.addEventListener("input", fillGrid);
+    document.addEventListener("mousedown", function (e) { if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("[data-emoji-pick]")) closePicker(); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") closePicker(); });
+
+    // ---- Apercu ----
+    function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+    function emojiNode(v) {
+      var m = String(v || "").match(/^(a:)?(\w+):(\d+)$/);
+      if (m && emojiById[m[3]]) { var img = el("img", "rp-emo"); img.src = emojiById[m[3]].url; img.alt = m[2]; return img; }
+      return v ? el("span", "rp-emo-u", v) : null;
+    }
+    function items() {
+      return Array.prototype.map.call(list.querySelectorAll(".rp-row"), function (row) {
+        var get = function (n) { var f = row.querySelector("[data-name=" + n + "]"); return f ? f.value : ""; };
+        return { roleId: get("roleId"), label: get("label"), emoji: get("emoji"), description: get("description"), style: get("style") };
+      }).filter(function (it) { return it.roleId; });
+    }
+    function render() {
+      var box = document.getElementById("rp-preview"); box.textContent = "";
+      var t = type(), its = items();
+      var color = F("colorOn").checked ? F("color").value : "#c8ccd4";
+      var msg = el("div", "dc-msg"), body = el("div", "dc-body"), em = el("div", "dc-embed"), main = el("div", "dc-main");
+      em.style.borderLeftColor = color;
+      main.appendChild(el("div", "dc-title", F("title").value || "🌙 Rôles"));
+      var desc = el("div", "dc-desc");
+      if (F("description").value) desc.textContent = F("description").value;
+      else its.forEach(function (it) {
+        var line = el("div"); var n = emojiNode(it.emoji); if (n) { line.appendChild(n); line.appendChild(document.createTextNode(" ")); }
+        var r = rolesById[it.roleId]; var m = el("span", "rp-mention", "@" + (r ? r.name : "rôle")); if (r) m.style.color = r.color === "#000000" ? "" : r.color; line.appendChild(m);
+        if (it.description) line.appendChild(document.createTextNode(" — " + it.description));
+        desc.appendChild(line);
+      });
+      main.appendChild(desc);
+      if (/^https:\/\//.test(F("image").value)) { var im = el("img", "dc-image"); im.src = F("image").value; main.appendChild(im); }
+      em.appendChild(main);
+      if (/^https:\/\//.test(F("thumbnail").value)) { var th = el("img", "dc-thumb"); th.src = F("thumbnail").value; em.appendChild(th); }
+      body.appendChild(em);
+      var comps = el("div", "rp-comps");
+      if (t === "buttons") its.forEach(function (it) {
+        var b = el("span", "rp-btn rp-" + (it.style || "secondary"));
+        var n = emojiNode(it.emoji); if (n) b.appendChild(n);
+        var r = rolesById[it.roleId];
+        if (it.label || !n) b.appendChild(el("span", "", it.label || (r ? r.name : "rôle")));
+        comps.appendChild(b);
+      });
+      else if (t === "select" && its.length) comps.appendChild(el("span", "rp-select", "Choisis tes rôles ▾"));
+      else if (t === "reactions") its.forEach(function (it) { var n = emojiNode(it.emoji); if (n) { var rc = el("span", "rp-react"); rc.appendChild(n); rc.appendChild(el("span", "", "1")); comps.appendChild(rc); } });
+      body.appendChild(comps);
+      var av = el("img", "dc-avatar"); av.src = "/public/img/nocturne-64.png"; av.alt = "";
+      msg.appendChild(av); msg.appendChild(body); box.appendChild(msg);
+    }
+    if (!list.children.length) addRow();
+    syncType();
+  })();
+</script>
+<%- include("../partials/sidebar-end") %>

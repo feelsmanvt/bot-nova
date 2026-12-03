@@ -215,6 +215,8 @@
   function init() {
     document.querySelectorAll("form select").forEach(enhance);
   }
+  // Pour les lignes ajoutees apres le chargement (ex : panneaux de roles).
+  window.NocturnePicker = { enhance: enhance };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
 })();

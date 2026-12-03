@@ -21,13 +21,16 @@ import { contextFor } from "../../bot/context";
 import { embed, errorEmbed, successEmbed } from "../../bot/embeds";
 import type { BotModule } from "../../bot/registry";
 import { defineEvent, type Command, type ComponentHandler } from "../../bot/types";
+import type { RolePanel } from "./panels";
 
 export interface RolesConfig {
   autoroles: { humans: string[]; bots: string[] };
+  /** Panneaux de roles crees depuis le dashboard (voir panels.ts). */
+  panels?: RolePanel[];
   persistent: { enabled: boolean; exclude: string[]; excludeMode?: FilterMode };
 }
 
-registerModuleDefaults("roles", { autoroles: { humans: [], bots: [] }, persistent: { enabled: false, exclude: [], excludeMode: "exclude" } } satisfies RolesConfig);
+registerModuleDefaults("roles", { autoroles: { humans: [], bots: [] }, persistent: { enabled: false, exclude: [], excludeMode: "exclude" }, panels: [] } satisfies RolesConfig);
 
 registerStrings({
   fr: {
@@ -261,7 +264,7 @@ export const rolesModule: BotModule = {
   components: [component],
   settings: {
     title: "Rôles",
-    description: "Panneaux : <code>/roles panneau</code> et <code>/roles reaction</code>. Ici : rôles automatiques et persistants.",
+    description: "<a class=\"btn small\" href=\"../roles-panels\">Gérer les panneaux de rôles</a> Boutons, menu ou réactions, avec texte et image par rôle. Aussi en commande : <code>/roles panneau</code>, <code>/roles reaction</code>. Ici : rôles automatiques et persistants.",
     fields: [
       {
         key: "autoroles",
