@@ -1,0 +1,53 @@
+<%#
+  Editeur d'un embed personnalise + apercu. Parametres :
+  p (prefixe des champs, ex : "commands[rank]"), o (EmbedOverride), sample ({ title, description }).
+%>
+<%
+  const hex = (n) => "#" + (typeof n === "number" ? n : 0xc8ccd4).toString(16).padStart(6, "0");
+  const fid = p.replace(/[^\w]/g, "-");
+%>
+<div class="embed-editor" data-sample-title="<%= sample.title %>" data-sample-description="<%= sample.description %>">
+  <div class="embed-fields">
+    <label class="inline"><input type="checkbox" name="<%= p %>[enabled]" data-role="enabled" <%= o.enabled ? "checked" : "" %> /> Utiliser cet embed personnalisé</label>
+    <div class="grid-2">
+      <div>
+        <label class="inline"><input type="checkbox" name="<%= p %>[colorOn]" data-role="colorOn" <%= o.color !== null ? "checked" : "" %> /> Couleur</label>
+        <input type="color" name="<%= p %>[color]" data-role="color" value="<%= hex(o.color) %>" aria-label="Couleur" />
+      </div>
+      <div>
+        <label class="inline"><input type="checkbox" name="<%= p %>[timestamp]" data-role="timestamp" <%= o.timestamp ? "checked" : "" %> /> Afficher l'heure</label>
+      </div>
+    </div>
+    <label for="<%= fid %>-title">Titre</label>
+    <input id="<%= fid %>-title" type="text" name="<%= p %>[title]" data-role="title" maxlength="256" value="<%= o.title %>" placeholder="{title}" />
+    <label for="<%= fid %>-desc">Description</label>
+    <textarea id="<%= fid %>-desc" name="<%= p %>[description]" data-role="description" rows="3" maxlength="4000" placeholder="{description}"><%= o.description %></textarea>
+    <div class="grid-2">
+      <div>
+        <label for="<%= fid %>-author">Auteur</label>
+        <input id="<%= fid %>-author" type="text" name="<%= p %>[author]" data-role="author" maxlength="256" value="<%= o.author %>" placeholder="{user.name}" />
+      </div>
+      <div>
+        <label for="<%= fid %>-authorIcon">Icône de l'auteur</label>
+        <input id="<%= fid %>-authorIcon" type="text" name="<%= p %>[authorIcon]" data-role="authorIcon" value="<%= o.authorIcon %>" placeholder="{user.avatar} ou https://…" />
+      </div>
+      <div>
+        <label for="<%= fid %>-footer">Pied de page</label>
+        <input id="<%= fid %>-footer" type="text" name="<%= p %>[footer]" data-role="footer" maxlength="2048" value="<%= o.footer %>" placeholder="{server}" />
+      </div>
+      <div>
+        <label for="<%= fid %>-footerIcon">Icône du pied</label>
+        <input id="<%= fid %>-footerIcon" type="text" name="<%= p %>[footerIcon]" data-role="footerIcon" value="<%= o.footerIcon %>" placeholder="{server.icon} ou https://…" />
+      </div>
+      <div>
+        <label for="<%= fid %>-thumb">Miniature (en haut à droite)</label>
+        <input id="<%= fid %>-thumb" type="text" name="<%= p %>[thumbnail]" data-role="thumbnail" value="<%= o.thumbnail %>" placeholder="{user.avatar} ou https://…" />
+      </div>
+      <div>
+        <label for="<%= fid %>-image">Grande image</label>
+        <input id="<%= fid %>-image" type="text" name="<%= p %>[image]" data-role="image" value="<%= o.image %>" placeholder="https://…" />
+      </div>
+    </div>
+  </div>
+  <div class="embed-preview" aria-label="Aperçu"></div>
+</div>

@@ -46,10 +46,42 @@ export interface AutomodRule {
   action: AutomodAction;
 }
 
+/** Champs personnalisables d'un embed. Texte vide = garder l'original ; couleur null = garder l'originale. */
+export interface EmbedOverride {
+  enabled: boolean;
+  color: number | null;
+  title: string;
+  description: string;
+  footer: string;
+  footerIcon: string;
+  author: string;
+  authorIcon: string;
+  thumbnail: string;
+  image: string;
+  timestamp: boolean;
+}
+
+export interface EmbedsConfig {
+  global: {
+    accent: number | null;
+    success: number | null;
+    error: number | null;
+    footer: string;
+    footerIcon: string;
+    author: string;
+    authorIcon: string;
+    timestamp: boolean;
+  };
+  /** Nom de commande (ex : "rank") -> personnalisation. */
+  commands: Record<string, EmbedOverride>;
+}
+
 export interface GuildConfig {
   locale: string;
   /** Textes personnalises depuis le dashboard : cle de traduction -> texte. */
   messages: Record<string, string>;
+  /** Apparence des embeds : style global et personnalisation par commande (voir bot/embedStyle). */
+  embeds: EmbedsConfig;
   /** Configuration des modules declares via registerModuleDefaults (phases 3+). */
   [moduleId: string]: unknown;
   modules: Record<string, boolean>;
@@ -113,6 +145,10 @@ const noAction = (punishment: Punishment = "none"): AutomodAction => ({ delete: 
 export const DEFAULT_GUILD_CONFIG: GuildConfig = {
   locale: "fr",
   messages: {},
+  embeds: {
+    global: { accent: null, success: null, error: null, footer: "", footerIcon: "", author: "", authorIcon: "", timestamp: false },
+    commands: {},
+  },
   modules: { moderation: true, logs: true, automod: true, antiraid: false, antinuke: false, verification: false, backups: true },
   moderation: {
     warnPoints: 1,

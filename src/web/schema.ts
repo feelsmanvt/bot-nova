@@ -12,7 +12,11 @@ export type Field =
   | { key: string; type: "duration"; label: string; hint?: string }
   | { key: string; type: "select"; label: string; options: [string, string][]; hint?: string }
   | { key: string; type: "channel" | "category" | "voice" | "role"; label: string; hint?: string }
-  | { key: string; type: "channels" | "roles"; label: string; hint?: string }
+  /**
+   * `modeKey` : reglage voisin "include" | "exclude" (bouton avec / sans du selecteur).
+   * Le libelle peut contenir {mode}, remplace par « avec / sans ».
+   */
+  | { key: string; type: "channels" | "roles"; label: string; hint?: string; modeKey?: string }
   | { key: string; type: "strings"; label: string; hint?: string; max?: number }
   | { key: string; type: "color"; label: string; hint?: string }
   | { key: string; type: "id" }
@@ -112,7 +116,10 @@ export function parseField(field: Field, raw: unknown, options: GuildOptions, cu
 
 export function parseFields(fields: Field[], body: Body, options: GuildOptions, current: Body = {}): Body {
   const result: Body = {};
-  for (const field of fields) result[field.key] = parseField(field, body[field.key], options, current[field.key]);
+  for (const field of fields) {
+    result[field.key] = parseField(field, body[field.key], options, current[field.key]);
+    if ((field.type === "channels" || field.type === "roles") && field.modeKey) result[field.modeKey] = body[field.modeKey] === "include" ? "include" : "exclude";
+  }
   return result;
 }
 

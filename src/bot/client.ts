@@ -1,3 +1,4 @@
+import { installEmbedStyle } from "./embedStyle";
 import { ActivityType, Client, GatewayIntentBits, Partials } from "discord.js";
 import { logger } from "../core/logger";
 import { commands, events } from "./registry";
@@ -8,6 +9,7 @@ import { shouldHandle } from "./routing";
  * dedicatedGuildId : client white-label qui ne sert que ce serveur.
  */
 export function createClient(options: { dedicatedGuildId?: string; status?: string } = {}): Client {
+  installEmbedStyle();
   const dedicated = options.dedicatedGuildId ?? null;
   const client = new Client({
     intents: [
