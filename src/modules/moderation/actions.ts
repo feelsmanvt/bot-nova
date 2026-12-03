@@ -5,7 +5,8 @@ import { logger } from "../../core/logger";
 import { cancelTasks, scheduleTask } from "../../core/scheduler";
 import { COLORS, embed } from "../../bot/embeds";
 import type { CommandContext } from "../../bot/types";
-import { sendLog } from "../logs/send";
+import { logCard, sanctionHeadline } from "../logs/card";
+import { sendLogCard } from "../logs/send";
 import { activeStrikePoints, createCase, escalationFor, type CaseType, type ModCase } from "./service";
 
 export const UNBAN_TASK = "moderation.unban";
@@ -23,36 +24,59 @@ const CASE_COLORS: Record<CaseType, number> = {
 
 type Ctx = Pick<CommandContext, "t">;
 
-export function caseEmbed(c: ModCase, user: User | { id: string; tag?: string }, ctx: Ctx) {
-  const e = embed(CASE_COLORS[c.type])
-    .setTitle(ctx.t("mod.case.title", { number: c.caseNumber, type: ctx.t(`mod.type.${c.type}`) }))
-    .addFields(
-      { name: ctx.t("mod.case.user"), value: `<@${c.userId}> (${"tag" in user && user.tag ? user.tag : c.userId})`, inline: true },
-      { name: ctx.t("mod.case.moderator"), value: `<@${c.moderatorId}>`, inline: true },
-      { name: ctx.t("mod.case.reason"), value: c.reason || ctx.t("mod.noReason") },
-    );
-  if (c.durationMs) e.addFields({ name: ctx.t("mod.case.duration"), value: formatDuration(c.durationMs), inline: true });
-  if (c.points) e.addFields({ name: ctx.t("mod.case.points"), value: String(c.points), inline: true });
-  return e;
+const CASE_EMOJIS: Record<CaseType, string> = {
+  warn: "⚠️",
+  mute: "⏱️",
+  unmute: "🔊",
+  kick: "👢",
+  ban: "🔨",
+  tempban: "⏳",
+  unban: "🕊️",
+  purge: "🧹",
+};
+
+type CardUser = Pick<User, "id" | "username" | "displayAvatarURL">;
+
+/**
+ * Carte de log d'une sanction : PP du membre sanctionne en vignette, type et duree,
+ * raison encadree, statut du MP, numero de dossier et moderateur.
+ * dmSent : true/false si un MP a ete tente, null si sans objet.
+ */
+export function caseCard(c: ModCase, user: CardUser, ctx: Ctx, dmSent: boolean | null) {
+  let label = ctx.t(`mod.type.${c.type}`);
+  if (c.points) label += ` (+${c.points} ${ctx.t("mod.case.points").toLowerCase()})`;
+  const footer: string[] = [];
+  if (dmSent !== null) footer.push(dmSent ? ctx.t("logs.card.dmSent") : ctx.t("logs.card.dmFailed"));
+  footer.push(ctx.t("logs.card.case", { number: c.caseNumber, mod: `<@${c.moderatorId}>` }));
+  return logCard({
+    target: { id: user.id, username: user.username, avatarUrl: user.displayAvatarURL({ size: 256 }) },
+    color: CASE_COLORS[c.type],
+    headline: sanctionHeadline(CASE_EMOJIS[c.type], label, c.durationMs, c.expiresAt),
+    block: c.reason || ctx.t("mod.noReason"),
+    footer,
+  });
 }
 
-async function notifyUser(user: User, guild: Guild, c: ModCase, ctx: Ctx): Promise<void> {
-  if (!getGuildConfig(guild.id).moderation.dmOnAction || user.bot) return;
+/** Previent le membre en MP. Renvoie null si les MP sont desactives (ou bot), sinon si l'envoi a reussi. */
+async function notifyUser(user: User, guild: Guild, c: ModCase, ctx: Ctx): Promise<boolean | null> {
+  if (!getGuildConfig(guild.id).moderation.dmOnAction || user.bot) return null;
   const e = embed(CASE_COLORS[c.type])
     .setTitle(ctx.t("mod.dm.title", { server: guild.name }))
     .setDescription(ctx.t(`mod.dm.${c.type}`, { server: guild.name }))
     .addFields({ name: ctx.t("mod.case.reason"), value: c.reason || ctx.t("mod.noReason") });
   if (c.durationMs) e.addFields({ name: ctx.t("mod.case.duration"), value: formatDuration(c.durationMs) });
-  await user.send({ embeds: [e] }).catch(() => null);
+  return user
+    .send({ embeds: [e] })
+    .then(() => true)
+    .catch(() => false);
 }
 
 async function record(guild: Guild, user: User, ctx: Ctx, input: Parameters<typeof createCase>[0], notify = true): Promise<ModCase> {
   const c = createCase(input);
-  if (notify) await notifyUser(user, guild, c, ctx);
-  await sendLog(guild, "moderation", caseEmbed(c, user, ctx));
+  const dmSent = notify ? await notifyUser(user, guild, c, ctx) : null;
+  await sendLogCard(guild, "moderation", caseCard(c, user, ctx, dmSent));
   return c;
 }
-
 export async function banUser(guild: Guild, user: User, moderatorId: string, reason: string | null, ctx: Ctx, opts: { durationMs?: number; deleteSeconds?: number } = {}): Promise<ModCase> {
   const type: CaseType = opts.durationMs ? "tempban" : "ban";
   // MP envoye avant le ban : apres, le bot ne partage plus de serveur avec le membre.

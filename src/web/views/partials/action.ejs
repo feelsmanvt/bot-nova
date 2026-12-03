@@ -1,0 +1,10 @@
+<%# Choix de la reponse AutoMod. Parametres : name (prefixe du champ), action, formatDuration %>
+<div class="action-row">
+  <label class="inline"><input type="checkbox" name="<%= name %>[delete]" <%= action.delete ? "checked" : "" %> /> Supprimer le message</label>
+  <select name="<%= name %>[punishment]" aria-label="Sanction">
+    <% [["none", "Aucune sanction"], ["warn", "Avertissement (strike)"], ["mute", "Mute"], ["kick", "Expulsion"], ["ban", "Bannissement"]].forEach(([value, label]) => { %>
+      <option value="<%= value %>" <%= action.punishment === value ? "selected" : "" %>><%= label %></option>
+    <% }) %>
+  </select>
+  <input type="text" name="<%= name %>[duration]" value="<%= action.durationMs ? formatDuration(action.durationMs).replace(/\s/g, '') : '10m' %>" aria-label="Durée du mute" title="Durée du mute" class="short" />
+</div>

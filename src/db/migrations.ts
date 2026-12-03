@@ -39,4 +39,29 @@ export const migrations: string[] = [
   );
   CREATE INDEX idx_scheduled_tasks_run_at ON scheduled_tasks (run_at);
   `,
+  // 2 : securite (verrouillage anti-raid, sauvegardes du serveur)
+  `
+  CREATE TABLE lockdown_state (
+    guild_id TEXT NOT NULL,
+    channel_id TEXT NOT NULL,
+    previous TEXT NOT NULL,
+    PRIMARY KEY (guild_id, channel_id)
+  );
+  CREATE TABLE raid_state (
+    guild_id TEXT PRIMARY KEY,
+    active INTEGER NOT NULL DEFAULT 0,
+    previous_verification_level INTEGER,
+    started_at INTEGER,
+    reason TEXT
+  );
+  CREATE TABLE backups (
+    code TEXT PRIMARY KEY,
+    guild_id TEXT NOT NULL,
+    guild_name TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    data TEXT NOT NULL
+  );
+  CREATE INDEX idx_backups_guild ON backups (guild_id, created_at);
+  `,
 ];

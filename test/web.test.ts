@@ -7,7 +7,7 @@ import { formatDuration } from "../src/core/duration";
 import { Client, PermissionFlagsBits } from "discord.js";
 import { DEFAULT_GUILD_CONFIG } from "../src/core/guildConfig";
 import { INVITE_PERMISSIONS } from "../src/web/auth";
-import { parseLogs, parseModeration, parseModules } from "../src/web/forms";
+import { conditionValue, parseAntinuke, parseAntiraid, parseAutomod, parseLogs, parseModeration, parseModules, parseVerification } from "../src/web/forms";
 import { createApp } from "../src/web/server";
 
 let server: Server;
@@ -148,4 +148,102 @@ test("formulaire des logs : seuls les salons du serveur sont acceptes", () => {
   assert.equal(result.channels.voice, null);
   assert.equal(result.channels.server, null);
   assert.deepEqual(result.ignoredChannels, ["222222222222222222"]);
+});
+
+// ---- Phase 2 ----
+
+test("formulaire AutoMod : filtres, regles et exemptions valides", () => {
+  const roles = new Set(["333333333333333333"]);
+  const channels = new Set(["111111111111111111"]);
+  const result = parseAutomod(
+    {
+      spam: { enabled: "on", maxMessages: "999", perSeconds: "4", action: { delete: "on", punishment: "mute", duration: "15m" } },
+      links: { enabled: "on", allowedDomains: "YouTube.com\nexemple.fr, exemple.fr" },
+      badWords: { words: "idiot\n\n con* " },
+      ignoredChannels: ["111111111111111111", "999999999999999999"],
+      ignoredRoles: "333333333333333333",
+      rules: [
+        {
+          name: "Liens de comptes neufs",
+          enabled: "on",
+          match: "all",
+          conditions: [
+            { type: "accountAgeBelow", value: "7" },
+            { type: "containsLink", value: "" },
+            { type: "regex", value: "([" },
+            { type: "hasRole", value: "444444444444444444" },
+            { type: "", value: "x" },
+          ],
+          action: { punishment: "warn" },
+        },
+        { name: "", conditions: [{ type: "containsLink" }] },
+        { name: "Sans condition", conditions: [] },
+      ],
+    },
+    channels,
+    roles,
+    DEFAULT_GUILD_CONFIG.automod,
+  );
+  assert.equal(result.spam.enabled, true);
+  assert.equal(result.spam.maxMessages, 50, "borne max");
+  assert.deepEqual(result.spam.action, { delete: true, punishment: "mute", durationMs: 15 * 60_000 });
+  assert.equal(result.mentions.enabled, false);
+  assert.deepEqual(result.links.allowedDomains, ["youtube.com", "exemple.fr"]);
+  assert.deepEqual(result.badWords.words, ["idiot", "con*"]);
+  assert.deepEqual(result.ignoredChannels, ["111111111111111111"]);
+  assert.deepEqual(result.ignoredRoles, ["333333333333333333"]);
+  assert.equal(result.rules.length, 1);
+  assert.deepEqual(result.rules[0].conditions, [{ type: "accountAgeBelow", days: 7 }, { type: "containsLink" }], "regex invalide et role inconnu ecartes");
+  assert.match(result.rules[0].id, /^[a-f0-9]{8}$/);
+  assert.equal(result.rules[0].action.delete, false);
+});
+
+test("formulaires anti-raid, anti-nuke et verification", () => {
+  const roles = new Set(["333333333333333333"]);
+  const channels = new Set(["111111111111111111"]);
+  const raid = parseAntiraid({ joinThreshold: "1", joinWindowSeconds: "20", mode: "quarantine", quarantineRoleId: "333333333333333333", alertChannelId: "222222222222222222", autoEndMinutes: "30" }, channels, roles, DEFAULT_GUILD_CONFIG.antiraid);
+  assert.equal(raid.joinThreshold, 3, "borne min");
+  assert.equal(raid.mode, "quarantine");
+  assert.equal(raid.quarantineRoleId, "333333333333333333");
+  assert.equal(raid.alertChannelId, null, "salon hors serveur refuse");
+  const nuke = parseAntinuke({ threshold: "5", punishment: "nuke", whitelist: "123456789012345678\nabc, 123456789012345678" }, DEFAULT_GUILD_CONFIG.antinuke);
+  assert.equal(nuke.punishment, "strip");
+  assert.deepEqual(nuke.whitelist, ["123456789012345678"]);
+  const v = parseVerification({ mode: "captcha", verifiedRoleId: "333333333333333333", unverifiedRoleId: "x", kickAfterMinutes: "60" }, channels, roles, DEFAULT_GUILD_CONFIG.verification);
+  assert.deepEqual(v, { mode: "captcha", channelId: null, verifiedRoleId: "333333333333333333", unverifiedRoleId: null, kickAfterMinutes: 60 });
+});
+
+test("les pages de securite se rendent sans erreur", async () => {
+  const views = path.join(__dirname, "..", "src", "web", "views");
+  const config = structuredClone(DEFAULT_GUILD_CONFIG);
+  config.automod.rules = [{ id: "abcd1234", name: "<script>", enabled: true, match: "any", conditions: [{ type: "containsWord", words: ["a", "b"] }], action: { delete: true, punishment: "ban" } }];
+  const common = {
+    user: null,
+    csrf: "tok",
+    saved: false,
+    guild: { id: "42", name: "S", iconUrl: null },
+    config,
+    navModules: [],
+    channels: [{ id: "1", name: "general" }],
+    roles: [{ id: "2", name: "Membre", editable: true }],
+    formatDuration,
+    conditionValue,
+    title: "x",
+  };
+  const automodHtml = await ejs.renderFile(path.join(views, "guild", "automod.ejs"), { ...common, active: "automod" });
+  assert.match(automodHtml, /rules\[0\]\[conditions\]\[0\]\[type\]/);
+  assert.match(automodHtml, /value="a, b"/);
+  assert.doesNotMatch(automodHtml, /<script>/, "nom de regle echappe");
+  await ejs.renderFile(path.join(views, "guild", "antiraid.ejs"), { ...common, active: "antiraid", raid: { active: true, startedAt: 0, reason: "test" } });
+  await ejs.renderFile(path.join(views, "guild", "antinuke.ejs"), { ...common, active: "antinuke" });
+  await ejs.renderFile(path.join(views, "guild", "verification.ejs"), { ...common, active: "verification", turnstile: false });
+  const backups = await ejs.renderFile(path.join(views, "guild", "backups.ejs"), { ...common, active: "backups", created: "ABC", backups: [{ code: "ABC", createdAt: 0, roles: 1, channels: 2, createdBy: "1" }] });
+  assert.match(backups, /backups\/ABC\/delete/);
+  const verify = await ejs.renderFile(path.join(views, "verify.ejs"), { ...common, token: "tok", siteKey: "site", done: null });
+  assert.match(verify, /cf-turnstile/);
+});
+
+test("un lien de verification invalide est refuse", async () => {
+  const res = await fetch(base + "/verify/123?t=faux");
+  assert.equal(res.status, 400);
 });

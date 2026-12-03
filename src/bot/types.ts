@@ -2,6 +2,8 @@ import type {
   ChatInputCommandInteraction,
   Client,
   ClientEvents,
+  MessageComponentInteraction,
+  ModalSubmitInteraction,
   RESTPostAPIChatInputApplicationCommandsJSONBody,
 } from "discord.js";
 import type { GuildConfig } from "../core/guildConfig";
@@ -18,6 +20,16 @@ export interface Command {
   module: string;
   data: { name: string; toJSON(): RESTPostAPIChatInputApplicationCommandsJSONBody };
   execute(interaction: ChatInputCommandInteraction<"cached">, ctx: CommandContext): Promise<unknown>;
+}
+
+/**
+ * Gestionnaire de boutons, menus et formulaires (modals).
+ * Le customId doit commencer par `${prefix}:` ; la suite est libre.
+ */
+export interface ComponentHandler {
+  prefix: string;
+  module: string;
+  handle(interaction: MessageComponentInteraction<"cached"> | ModalSubmitInteraction<"cached">, ctx: CommandContext, args: string[]): Promise<unknown>;
 }
 
 export interface EventHandler<K extends keyof ClientEvents = keyof ClientEvents> {

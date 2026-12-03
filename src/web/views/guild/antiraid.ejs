@@ -1,0 +1,50 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<% const ar = config.antiraid; %>
+<h1>Anti-raid</h1>
+<p class="subtitle">Détection des vagues d'arrivées. Commande manuelle : <code>/lockdown activer</code> · <code>/lockdown desactiver</code>.</p>
+
+<div class="card">
+  <h2>État</h2>
+  <% if (raid.active) { %>
+    <p><span class="badge danger">Mode raid actif</span> depuis le <%= new Date(raid.startedAt).toLocaleString("fr-FR") %> — <%= raid.reason %></p>
+  <% } else { %>
+    <p><span class="badge on">Aucun raid en cours</span></p>
+  <% } %>
+</div>
+
+<form method="post" action="/dashboard/<%= guild.id %>/antiraid">
+  <input type="hidden" name="_csrf" value="<%= csrf %>" />
+  <div class="card">
+    <h2>Détection</h2>
+    <div class="row"><span class="muted small">Mode raid à partir de</span><input class="short" type="number" min="3" max="100" name="joinThreshold" value="<%= ar.joinThreshold %>" /><span class="muted small">arrivées en</span><input class="short" type="number" min="3" max="300" name="joinWindowSeconds" value="<%= ar.joinWindowSeconds %>" /><span class="muted small">secondes</span></div>
+  </div>
+
+  <div class="card">
+    <h2>Réponse</h2>
+    <label for="mode">Mesure</label>
+    <select id="mode" name="mode">
+      <option value="lockdown" <%= ar.mode === "lockdown" ? "selected" : "" %>>Lockdown : plus personne ne peut écrire (@everyone)</option>
+      <option value="quarantine" <%= ar.mode === "quarantine" ? "selected" : "" %>>Quarantaine : les arrivants reçoivent le rôle de quarantaine</option>
+    </select>
+    <p class="hint">Dans les deux cas, le niveau de vérification du serveur passe au maximum, puis est restauré.</p>
+    <label for="qrole">Rôle de quarantaine</label>
+    <select id="qrole" name="quarantineRoleId">
+      <option value="">— Aucun —</option>
+      <% roles.forEach(r => { %><option value="<%= r.id %>" <%= ar.quarantineRoleId === r.id ? "selected" : "" %> <%= r.editable ? "" : "disabled" %>>@<%= r.name %><%= r.editable ? "" : " (au-dessus de Nocturne)" %></option><% }) %>
+    </select>
+    <label for="young">Pendant un raid, expulser les comptes de moins de (jours)</label>
+    <input id="young" type="number" min="0" max="365" name="kickAccountsYoungerThanDays" value="<%= ar.kickAccountsYoungerThanDays %>" />
+    <p class="hint">0 = désactivé.</p>
+    <label for="end">Fin automatique après (minutes)</label>
+    <input id="end" type="number" min="0" max="1440" name="autoEndMinutes" value="<%= ar.autoEndMinutes %>" />
+    <p class="hint">0 = fin manuelle uniquement.</p>
+    <label for="alert">Salon d'alerte</label>
+    <select id="alert" name="alertChannelId">
+      <option value="">— Salon de logs de modération —</option>
+      <% channels.forEach(ch => { %><option value="<%= ch.id %>" <%= ar.alertChannelId === ch.id ? "selected" : "" %>>#<%= ch.name %></option><% }) %>
+    </select>
+  </div>
+  <div class="form-actions"><button class="btn" type="submit">Enregistrer</button></div>
+</form>
+<%- include("../partials/sidebar-end") %>

@@ -13,6 +13,39 @@ export interface EscalationStep {
 export type LogCategory = "messages" | "members" | "voice" | "moderation" | "server";
 export const LOG_CATEGORIES: LogCategory[] = ["messages", "members", "voice", "moderation", "server"];
 
+export type Punishment = "none" | "warn" | "mute" | "kick" | "ban";
+
+/** Reponse de l'AutoMod a une infraction. */
+export interface AutomodAction {
+  delete: boolean;
+  punishment: Punishment;
+  /** Duree du mute (ms). */
+  durationMs?: number;
+}
+
+export type AutomodCondition =
+  | { type: "accountAgeBelow"; days: number }
+  | { type: "memberAgeBelow"; days: number }
+  | { type: "containsLink" }
+  | { type: "containsInvite" }
+  | { type: "regex"; pattern: string }
+  | { type: "containsWord"; words: string[] }
+  | { type: "hasAttachment" }
+  | { type: "mentionsAtLeast"; count: number }
+  | { type: "lengthAbove"; length: number }
+  | { type: "hasRole"; roleId: string }
+  | { type: "lacksRole"; roleId: string };
+
+export interface AutomodRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  /** all = toutes les conditions (ET), any = au moins une (OU). */
+  match: "all" | "any";
+  conditions: AutomodCondition[];
+  action: AutomodAction;
+}
+
 export interface GuildConfig {
   locale: string;
   modules: Record<string, boolean>;
@@ -29,11 +62,53 @@ export interface GuildConfig {
     channels: Record<LogCategory, string | null>;
     ignoredChannels: string[];
   };
+  automod: {
+    ignoredChannels: string[];
+    /** Roles exemptes (les membres avec Gerer les messages le sont toujours). */
+    ignoredRoles: string[];
+    spam: { enabled: boolean; maxMessages: number; perSeconds: number; action: AutomodAction };
+    mentions: { enabled: boolean; max: number; action: AutomodAction };
+    invites: { enabled: boolean; action: AutomodAction };
+    links: { enabled: boolean; allowedDomains: string[]; action: AutomodAction };
+    badWords: { enabled: boolean; words: string[]; action: AutomodAction };
+    caps: { enabled: boolean; minLength: number; percent: number; action: AutomodAction };
+    rules: AutomodRule[];
+  };
+  antiraid: {
+    /** Nombre d'arrivees dans la fenetre qui declenche le mode raid. */
+    joinThreshold: number;
+    joinWindowSeconds: number;
+    mode: "lockdown" | "quarantine";
+    quarantineRoleId: string | null;
+    alertChannelId: string | null;
+    /** Fin automatique du mode raid (0 = manuelle). */
+    autoEndMinutes: number;
+    /** Pendant un raid, expulse les comptes plus jeunes que N jours (0 = desactive). */
+    kickAccountsYoungerThanDays: number;
+  };
+  antinuke: {
+    /** Nombre d'actions destructrices tolerees dans la fenetre. */
+    threshold: number;
+    windowSeconds: number;
+    whitelist: string[];
+    punishment: "strip" | "kick" | "ban";
+  };
+  verification: {
+    mode: "button" | "captcha" | "web";
+    channelId: string | null;
+    verifiedRoleId: string | null;
+    /** Role retire apres verification (optionnel). */
+    unverifiedRoleId: string | null;
+    /** Expulse les membres non verifies apres N minutes (0 = jamais). */
+    kickAfterMinutes: number;
+  };
 }
+
+const noAction = (punishment: Punishment = "none"): AutomodAction => ({ delete: true, punishment, durationMs: 10 * 60 * 1000 });
 
 export const DEFAULT_GUILD_CONFIG: GuildConfig = {
   locale: "fr",
-  modules: { moderation: true, logs: true },
+  modules: { moderation: true, logs: true, automod: true, antiraid: false, antinuke: false, verification: false, backups: true },
   moderation: {
     warnPoints: 1,
     strikeExpiryDays: 30,
@@ -47,6 +122,39 @@ export const DEFAULT_GUILD_CONFIG: GuildConfig = {
   logs: {
     channels: { messages: null, members: null, voice: null, moderation: null, server: null },
     ignoredChannels: [],
+  },
+  automod: {
+    ignoredChannels: [],
+    ignoredRoles: [],
+    spam: { enabled: false, maxMessages: 6, perSeconds: 5, action: noAction("mute") },
+    mentions: { enabled: false, max: 6, action: noAction("warn") },
+    invites: { enabled: false, action: noAction() },
+    links: { enabled: false, allowedDomains: ["youtube.com", "youtu.be", "tenor.com", "giphy.com"], action: noAction() },
+    badWords: { enabled: false, words: [], action: noAction() },
+    caps: { enabled: false, minLength: 12, percent: 75, action: noAction() },
+    rules: [],
+  },
+  antiraid: {
+    joinThreshold: 10,
+    joinWindowSeconds: 10,
+    mode: "lockdown",
+    quarantineRoleId: null,
+    alertChannelId: null,
+    autoEndMinutes: 15,
+    kickAccountsYoungerThanDays: 0,
+  },
+  antinuke: {
+    threshold: 3,
+    windowSeconds: 10,
+    whitelist: [],
+    punishment: "strip",
+  },
+  verification: {
+    mode: "button",
+    channelId: null,
+    verifiedRoleId: null,
+    unverifiedRoleId: null,
+    kickAfterMinutes: 0,
   },
 };
 

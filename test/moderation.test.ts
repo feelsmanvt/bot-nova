@@ -4,6 +4,9 @@ import { Collection } from "discord.js";
 import type { EscalationStep } from "../src/core/guildConfig";
 import { commands } from "../src/bot/registry";
 import { purgeMatches } from "../src/modules/moderation/commands";
+import { caseCard } from "../src/modules/moderation/actions";
+import { logCard } from "../src/modules/logs/card";
+import { t } from "../src/i18n";
 import { checkHierarchy } from "../src/modules/moderation/hierarchy";
 import { activeStrikePoints, createCase, deactivateCase, escalationFor, getCase, listCases } from "../src/modules/moderation/service";
 
@@ -87,4 +90,40 @@ test("toutes les commandes slash sont valides pour l'API Discord", () => {
   }
   // Moindre privilege : aucune commande ne doit exiger Administrator.
   for (const command of commands.values()) assert.notEqual(command.data.toJSON().default_member_permissions, "8");
+});
+
+test("carte de log generique : avec membre, sans membre, blocs avant/apres", () => {
+  const withUser = JSON.stringify(
+    logCard({
+      target: { id: "1", username: "nuit", avatarUrl: "https://x/a.png" },
+      color: 1,
+      headline: "✏️ **Message modifié**",
+      blocks: [
+        { label: "Avant", text: "salut" },
+        { label: "Après", text: "salut ```hack```" },
+      ],
+      footer: ["🆔 `9`"],
+    }).toJSON(),
+  );
+  assert.match(withUser, /"url":"https:\/\/x\/a.png"/);
+  assert.match(withUser, /\*\*Avant\*\*\\n```\\nsalut\\n```/);
+  assert.match(withUser, /salut ʼʼʼhackʼʼʼ/);
+  assert.match(withUser, /-# 🆔 `9`/);
+  const noTarget = logCard({ title: "Serveur", thumbnailUrl: null, color: 1, headline: "🧹 purge", footer: [] }).toJSON();
+  assert.equal(noTarget.components[0].type, 10, "sans vignette : simple texte en en-tete");
+  assert.match(JSON.stringify(noTarget), /## Serveur/);
+});
+
+test("carte de log d'une sanction : PP, duree, raison et statut du MP", () => {
+  const ctx = { t: (key: string, vars: Record<string, string | number> = {}) => t("fr", key, vars) };
+  const c = createCase({ guildId: GUILD, type: "mute", userId: "638039731300728887", moderatorId: "42", reason: "spam ```x```", durationMs: 60_000, now: 1_000_000 });
+  const user = { id: "638039731300728887", username: "feelsmanvt", displayAvatarURL: () => "https://cdn.discordapp.com/avatars/1/a.png" };
+  const json = JSON.stringify(caseCard(c, user as never, ctx, false).toJSON());
+  assert.match(json, /## <@638039731300728887> \(feelsmanvt\)/);
+  assert.match(json, /avatars\/1\/a\.png/, "la PP du membre sanctionne sert de vignette");
+  assert.match(json, /⏱️ \*\*Mute\*\* <t:1060:R> \(`1m`\) :/);
+  assert.match(json, /spam ʼʼʼxʼʼʼ/, "les ``` de la raison ne cassent pas le bloc");
+  assert.match(json, /Le DM n'a pas été envoyé/);
+  assert.match(json, new RegExp(`#${c.caseNumber}\` • Mod : <@42>`));
+  assert.doesNotMatch(JSON.stringify(caseCard(c, user as never, ctx, null).toJSON()), /DM/, "pas de ligne MP quand sans objet");
 });
