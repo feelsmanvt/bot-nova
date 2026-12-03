@@ -64,4 +64,200 @@ export const migrations: string[] = [
   );
   CREATE INDEX idx_backups_guild ON backups (guild_id, created_at);
   `,
+  // 3 : phases 3 a 6 (onboarding, tickets, engagement, economie, formulaires, white-label)
+  `
+  CREATE TABLE reaction_roles (
+    guild_id TEXT NOT NULL,
+    message_id TEXT NOT NULL,
+    emoji TEXT NOT NULL,
+    role_id TEXT NOT NULL,
+    PRIMARY KEY (message_id, emoji)
+  );
+  CREATE TABLE persistent_roles (
+    guild_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    roles TEXT NOT NULL,
+    saved_at INTEGER NOT NULL,
+    PRIMARY KEY (guild_id, user_id)
+  );
+  CREATE TABLE suggestions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id TEXT NOT NULL,
+    channel_id TEXT NOT NULL,
+    message_id TEXT,
+    author_id TEXT NOT NULL,
+    content TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    staff_note TEXT,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE suggestion_votes (
+    suggestion_id INTEGER NOT NULL,
+    user_id TEXT NOT NULL,
+    vote INTEGER NOT NULL,
+    PRIMARY KEY (suggestion_id, user_id)
+  );
+  CREATE TABLE invite_joins (
+    guild_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    inviter_id TEXT,
+    code TEXT,
+    joined_at INTEGER NOT NULL,
+    left_at INTEGER,
+    fake INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX idx_invite_joins ON invite_joins (guild_id, inviter_id);
+  CREATE TABLE tickets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id TEXT NOT NULL,
+    number INTEGER NOT NULL,
+    channel_id TEXT,
+    owner_id TEXT NOT NULL,
+    category TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open',
+    claimed_by TEXT,
+    priority TEXT NOT NULL DEFAULT 'medium',
+    answers TEXT NOT NULL DEFAULT '[]',
+    rating INTEGER,
+    transcript_id TEXT,
+    created_at INTEGER NOT NULL,
+    closed_at INTEGER,
+    closed_by TEXT
+  );
+  CREATE INDEX idx_tickets_channel ON tickets (channel_id);
+  CREATE TABLE transcripts (
+    id TEXT PRIMARY KEY,
+    guild_id TEXT NOT NULL,
+    ticket_id INTEGER NOT NULL,
+    html TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE bumps (
+    guild_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    count INTEGER NOT NULL DEFAULT 0,
+    last_at INTEGER NOT NULL,
+    PRIMARY KEY (guild_id, user_id)
+  );
+  CREATE TABLE levels (
+    guild_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    xp INTEGER NOT NULL DEFAULT 0,
+    level INTEGER NOT NULL DEFAULT 0,
+    prestige INTEGER NOT NULL DEFAULT 0,
+    messages INTEGER NOT NULL DEFAULT 0,
+    voice_minutes INTEGER NOT NULL DEFAULT 0,
+    last_xp_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (guild_id, user_id)
+  );
+  CREATE INDEX idx_levels_rank ON levels (guild_id, prestige DESC, xp DESC);
+  CREATE TABLE giveaways (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id TEXT NOT NULL,
+    channel_id TEXT NOT NULL,
+    message_id TEXT,
+    prize TEXT NOT NULL,
+    winners INTEGER NOT NULL,
+    host_id TEXT NOT NULL,
+    requirements TEXT NOT NULL DEFAULT '{}',
+    ends_at INTEGER NOT NULL,
+    ended INTEGER NOT NULL DEFAULT 0,
+    winner_ids TEXT NOT NULL DEFAULT '[]'
+  );
+  CREATE TABLE giveaway_entries (
+    giveaway_id INTEGER NOT NULL,
+    user_id TEXT NOT NULL,
+    PRIMARY KEY (giveaway_id, user_id)
+  );
+  CREATE TABLE quest_progress (
+    guild_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    quest_id TEXT NOT NULL,
+    period TEXT NOT NULL,
+    progress INTEGER NOT NULL DEFAULT 0,
+    completed INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (guild_id, user_id, quest_id, period)
+  );
+  CREATE TABLE activity (
+    guild_id TEXT NOT NULL,
+    day TEXT NOT NULL,
+    hour INTEGER NOT NULL,
+    channel_id TEXT NOT NULL,
+    messages INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (guild_id, day, hour, channel_id)
+  );
+  CREATE TABLE daily_members (
+    guild_id TEXT NOT NULL,
+    day TEXT NOT NULL,
+    joins INTEGER NOT NULL DEFAULT 0,
+    leaves INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (guild_id, day)
+  );
+  CREATE TABLE polls (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id TEXT NOT NULL,
+    channel_id TEXT NOT NULL,
+    message_id TEXT,
+    author_id TEXT NOT NULL,
+    question TEXT NOT NULL,
+    options TEXT NOT NULL,
+    anonymous INTEGER NOT NULL DEFAULT 0,
+    multiple INTEGER NOT NULL DEFAULT 0,
+    ends_at INTEGER,
+    ended INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE poll_votes (
+    poll_id INTEGER NOT NULL,
+    user_id TEXT NOT NULL,
+    option INTEGER NOT NULL,
+    PRIMARY KEY (poll_id, user_id, option)
+  );
+  CREATE TABLE economy (
+    guild_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    balance INTEGER NOT NULL DEFAULT 0,
+    last_daily INTEGER NOT NULL DEFAULT 0,
+    daily_streak INTEGER NOT NULL DEFAULT 0,
+    last_work INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (guild_id, user_id)
+  );
+  CREATE TABLE inventory (
+    guild_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    quantity INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (guild_id, user_id, item_id)
+  );
+  CREATE TABLE appeals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    username TEXT NOT NULL,
+    sanction TEXT NOT NULL,
+    message TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    response TEXT,
+    handled_by TEXT,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE applications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id TEXT NOT NULL,
+    form_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    answers TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    channel_id TEXT,
+    message_id TEXT,
+    handled_by TEXT,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE whitelabel (
+    guild_id TEXT PRIMARY KEY,
+    token TEXT NOT NULL,
+    status_text TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    updated_at INTEGER NOT NULL
+  );
+  `,
 ];

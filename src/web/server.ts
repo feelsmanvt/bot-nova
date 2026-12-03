@@ -8,7 +8,8 @@ import { formatDuration } from "../core/duration";
 import { getGuildConfig, LOG_CATEGORIES, updateGuildConfig } from "../core/guildConfig";
 import { logger } from "../core/logger";
 import { LOCALE_NAMES } from "../i18n";
-import { modules } from "../bot/registry";
+import { MODULE_GROUPS, modules } from "../bot/registry";
+import { registerExtraRoutes } from "./extraRoutes";
 import { listCases } from "../modules/moderation/service";
 import { authorizeUrl, canManageGuild, exchangeCode, inviteUrl, randomToken, requireLogin, verifyCsrf } from "./auth";
 import { conditionValue, parseAntinuke, parseAntiraid, parseAutomod, parseLogs, parseModeration, parseModules, parseVerification } from "./forms";
@@ -29,6 +30,38 @@ Object.assign(MODULE_INFO, {
   verification: { name: "Vérification", description: "Bouton, captcha image ou page web avec Cloudflare Turnstile." },
   backups: { name: "Sauvegardes", description: "Snapshots du serveur et templates partageables par code." },
 });
+
+/** Modules dont la page est ecrite a la main (les autres sont generees depuis leur schema). */
+const CUSTOM_PAGES = new Set(["moderation", "logs", "automod", "antiraid", "antinuke", "verification", "backups"]);
+
+export function moduleName(id: string): string {
+  return modules.find((m) => m.id === id)?.name ?? MODULE_INFO[id]?.name ?? id;
+}
+
+export function moduleHref(guildId: string, id: string): string {
+  return CUSTOM_PAGES.has(id) ? `/dashboard/${guildId}/${id}` : `/dashboard/${guildId}/m/${id}`;
+}
+
+/** Menu lateral : groupes de modules + pages transverses. */
+function navGroups(guildId: string) {
+  const enabled = getGuildConfig(guildId).modules;
+  const groups = MODULE_GROUPS.map((grp) => ({
+    title: grp.title,
+    items: grp.ids
+      .filter((id) => modules.some((m) => m.id === id))
+      .map((id) => ({ id, name: moduleName(id), href: moduleHref(guildId, id), disabled: enabled[id] === false })),
+  }));
+  groups.push({
+    title: "Serveur",
+    items: [
+      { id: "analytics-page", name: "Statistiques", href: `/dashboard/${guildId}/analytics`, disabled: enabled.analytics === false },
+      { id: "appeals-list", name: "Appels reçus", href: `/dashboard/${guildId}/appeals`, disabled: enabled.appeals === false },
+      { id: "messages", name: "Textes du bot", href: `/dashboard/${guildId}/messages`, disabled: false },
+      { id: "whitelabel", name: "White-label", href: `/dashboard/${guildId}/whitelabel`, disabled: false },
+    ],
+  });
+  return groups;
+}
 
 function roleList(guild: Guild) {
   return guild.roles.cache
@@ -147,7 +180,7 @@ export function createApp(client: Client): express.Express {
     res.locals.guild = { id: guild.id, name: guild.name, iconUrl: guild.iconURL({ size: 96 }) };
     res.locals.config = getGuildConfig(guild.id);
     res.locals.saved = req.query.saved === "1";
-    res.locals.navModules = modules.filter((m) => m.toggleable).map((m) => ({ id: m.id, name: MODULE_INFO[m.id]?.name ?? m.id }));
+    res.locals.navGroups = navGroups(guild.id);
     res.locals.discordGuild = guild;
     next();
   });
@@ -155,7 +188,9 @@ export function createApp(client: Client): express.Express {
 
   guildRouter.get("/", (req, res) => {
     const guild = g(req, res);
-    const toggleable = modules.filter((m) => m.toggleable).map((m) => ({ id: m.id, ...MODULE_INFO[m.id], commands: m.commands.map((c) => c.data.name) }));
+    const toggleable = modules
+      .filter((m) => m.toggleable)
+      .map((m) => ({ id: m.id, name: moduleName(m.id), description: m.description ?? MODULE_INFO[m.id]?.description ?? "", href: moduleHref(guild.id, m.id), commands: m.commands.map((c) => c.data.name) }));
     res.render("guild/overview", { title: guild.name, active: "overview", toggleable, locales: LOCALE_NAMES, memberCount: guild.memberCount });
   });
   guildRouter.post("/", (req, res) => {
@@ -245,6 +280,9 @@ export function createApp(client: Client): express.Express {
     if (backup && backup.info.guildId === guild.id) deleteBackup(backup.info.code);
     res.redirect(`/dashboard/${guild.id}/backups?saved=1`);
   });
+
+  // Phases 3 a 6 : pages generees depuis les schemas des modules, analytique, appels, messages, white-label.
+  registerExtraRoutes(app, guildRouter, client);
 
   app.use("/dashboard/:guildId", requireLogin, guildRouter);
 

@@ -5,6 +5,7 @@ import { closeDb, db } from "./db";
 import { createClient } from "./bot/client";
 import { setClient } from "./bot/clientRef";
 import { setupModules } from "./bot/registry";
+import { startAllWhitelabels, stopAllWhitelabels } from "./modules/whitelabel";
 import { startWebServer } from "./web/server";
 
 async function main(): Promise<void> {
@@ -24,6 +25,7 @@ async function main(): Promise<void> {
     logger.info(`${signal} recu, arret de Nocturne...`);
     stopScheduler();
     server.close();
+    await stopAllWhitelabels();
     await client.destroy();
     closeDb();
     process.exit(0);
@@ -33,6 +35,8 @@ async function main(): Promise<void> {
   process.on("unhandledRejection", (err) => logger.error("Promesse rejetee non geree :", err));
 
   await client.login(config.token);
+  // Bots dedies (white-label) : demarres une fois le bot principal connecte.
+  client.once("clientReady", () => void startAllWhitelabels().catch((err) => logger.error("White-label :", err)));
 }
 
 main().catch((err) => {

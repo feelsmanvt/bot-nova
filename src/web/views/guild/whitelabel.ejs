@@ -1,0 +1,58 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<h1>White-label</h1>
+<p class="subtitle">Fais tourner Nocturne sous ton propre bot : son nom, son avatar et son statut. Toutes les fonctions et la configuration restent les mêmes ; Nocturne arrête de répondre sur ce serveur tant que ton bot est connecté.</p>
+<% if (error) { %><div class="notice error-notice"><%= error %></div><% } %>
+
+<div class="card">
+  <h2>État</h2>
+  <% if (info.online) { %>
+    <div class="row"><% if (info.botAvatar) { %><img src="<%= info.botAvatar %>" alt="" width="40" height="40" style="border-radius: 50%;" /><% } %><span><strong><%= info.botTag %></strong> <span class="badge on">connecté</span></span></div>
+  <% } else if (info.configured) { %>
+    <p><span class="badge <%= info.enabled ? 'danger' : '' %>"><%= info.enabled ? "configuré mais déconnecté" : "désactivé" %></span></p>
+  <% } else { %>
+    <p class="muted">Aucun bot dédié configuré.</p>
+  <% } %>
+</div>
+
+<form method="post" action="/dashboard/<%= guild.id %>/whitelabel">
+  <input type="hidden" name="_csrf" value="<%= csrf %>" />
+  <div class="card">
+    <h2>Ton bot</h2>
+    <ol class="small muted steps">
+      <li>Crée une application sur le Developer Portal Discord, onglet Bot.</li>
+      <li>Active les 3 intents privilégiés (Presence, Server Members, Message Content).</li>
+      <li>Invite ton bot sur ce serveur avec les mêmes permissions que Nocturne.</li>
+      <li>Colle son token ci-dessous : il est chiffré avant d'être enregistré.</li>
+    </ol>
+    <label for="token">Token du bot <%= info.configured ? "(laisser vide pour garder l'actuel)" : "" %></label>
+    <input id="token" type="password" name="token" autocomplete="off" spellcheck="false" />
+    <label for="status">Statut affiché (« Regarde … »)</label>
+    <input id="status" type="text" name="statusText" maxlength="120" value="<%= info.statusText %>" />
+    <label class="inline"><input type="checkbox" name="enabled" <%= !info.configured || info.enabled ? "checked" : "" %> /> Activer le bot dédié</label>
+  </div>
+  <div class="form-actions"><button class="btn" type="submit">Enregistrer et connecter</button></div>
+</form>
+
+<% if (info.online) { %>
+<form method="post" action="/dashboard/<%= guild.id %>/whitelabel/profile" style="margin-top: 22px;">
+  <input type="hidden" name="_csrf" value="<%= csrf %>" />
+  <div class="card">
+    <h2>Profil du bot</h2>
+    <p class="hint">Discord limite les changements de nom et d'avatar (2 par heure environ).</p>
+    <label for="username">Nouveau nom</label>
+    <input id="username" type="text" name="username" maxlength="32" />
+    <label for="avatar">Nouvel avatar (URL d'image)</label>
+    <input id="avatar" type="text" name="avatarUrl" placeholder="https://…" />
+  </div>
+  <div class="form-actions"><button class="btn secondary" type="submit">Mettre à jour le profil</button></div>
+</form>
+<% } %>
+
+<% if (info.configured) { %>
+<form method="post" action="/dashboard/<%= guild.id %>/whitelabel/delete" style="margin-top: 22px;" onsubmit="return confirm('Supprimer le bot dédié et revenir à Nocturne ?');">
+  <input type="hidden" name="_csrf" value="<%= csrf %>" />
+  <button class="btn danger small" type="submit">Supprimer le bot dédié</button>
+</form>
+<% } %>
+<%- include("../partials/sidebar-end") %>

@@ -1,0 +1,58 @@
+<%# Rendu recursif d'un schema de reglages. Parametres : fields, values, prefix, opts, displayValue %>
+<% fields.forEach(f => {
+  const name = prefix ? prefix + "[" + f.key + "]" : f.key;
+  const value = values ? values[f.key] : undefined;
+  const id = "f-" + name.replace(/[^\w]/g, "-");
+%>
+  <% if (f.type === "id") { %>
+    <input type="hidden" name="<%= name %>" value="<%= value || '' %>" />
+  <% } else if (f.type === "bool") { %>
+    <label class="inline"><input type="checkbox" name="<%= name %>" <%= value ? "checked" : "" %> /> <%= f.label %></label>
+    <% if (f.hint) { %><p class="hint"><%= f.hint %></p><% } %>
+  <% } else if (f.type === "group") { %>
+    <fieldset class="group-field">
+      <legend><%= f.label %></legend>
+      <% if (f.hint) { %><p class="hint"><%= f.hint %></p><% } %>
+      <%- include("fields", { fields: f.fields, values: value || {}, prefix: name, opts, displayValue }) %>
+    </fieldset>
+  <% } else if (f.type === "list") { %>
+    <div class="list-field">
+      <label><%= f.label %></label>
+      <% if (f.hint) { %><p class="hint"><%= f.hint %></p><% } %>
+      <% const items = Array.isArray(value) ? [...value] : []; for (let k = 0; k < (f.blank ?? 1); k++) if (items.length < f.max) items.push({}); %>
+      <% items.forEach((item, i) => { %>
+        <div class="list-item">
+          <%- include("fields", { fields: f.fields, values: item, prefix: name + "[" + i + "]", opts, displayValue }) %>
+        </div>
+      <% }) %>
+      <p class="hint">Vide le premier champ d'un élément pour le supprimer. Enregistre pour obtenir une nouvelle ligne vide.</p>
+    </div>
+  <% } else { %>
+    <label for="<%= id %>"><%= f.label %></label>
+    <% if (f.type === "number") { %>
+      <input id="<%= id %>" type="number" name="<%= name %>" min="<%= f.min %>" max="<%= f.max %>" step="any" value="<%= displayValue(f, value) %>" />
+    <% } else if (f.type === "text" || f.type === "duration") { %>
+      <input id="<%= id %>" type="text" name="<%= name %>" value="<%= displayValue(f, value) %>" placeholder="<%= f.placeholder || (f.type === 'duration' ? '1h' : '') %>" />
+    <% } else if (f.type === "textarea" || f.type === "strings") { %>
+      <textarea id="<%= id %>" name="<%= name %>" rows="<%= f.type === 'strings' ? 4 : 3 %>" placeholder="<%= f.placeholder || '' %>"><%= displayValue(f, value) %></textarea>
+    <% } else if (f.type === "color") { %>
+      <input id="<%= id %>" type="color" name="<%= name %>" value="<%= displayValue(f, value) %>" />
+    <% } else if (f.type === "select") { %>
+      <select id="<%= id %>" name="<%= name %>">
+        <% f.options.forEach(([v, l]) => { %><option value="<%= v %>" <%= value === v ? "selected" : "" %>><%= l %></option><% }) %>
+      </select>
+    <% } else if (["channel", "category", "voice", "role"].includes(f.type)) { %>
+      <% const list = f.type === "role" ? opts.roles : f.type === "category" ? opts.categories : f.type === "voice" ? opts.voices : opts.channels; const prefixChar = f.type === "role" ? "@" : f.type === "category" ? "" : "#"; %>
+      <select id="<%= id %>" name="<%= name %>">
+        <option value="">— Aucun —</option>
+        <% list.forEach(o => { %><option value="<%= o.id %>" <%= value === o.id ? "selected" : "" %> <%= o.editable === false ? "disabled" : "" %>><%= prefixChar %><%= o.name %><%= o.editable === false ? " (au-dessus de Nocturne)" : "" %></option><% }) %>
+      </select>
+    <% } else if (f.type === "channels" || f.type === "roles") { %>
+      <% const list = f.type === "roles" ? opts.roles : opts.channels; const selected = Array.isArray(value) ? value : []; %>
+      <select id="<%= id %>" name="<%= name %>" multiple>
+        <% list.forEach(o => { %><option value="<%= o.id %>" <%= selected.includes(o.id) ? "selected" : "" %>><%= f.type === "roles" ? "@" : "#" %><%= o.name %></option><% }) %>
+      </select>
+    <% } %>
+    <% if (f.hint) { %><p class="hint"><%= f.hint %></p><% } %>
+  <% } %>
+<% }) %>

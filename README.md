@@ -52,10 +52,12 @@ Ajouter un module : créer `src/modules/<id>/index.ts` qui exporte un `BotModule
 - [x] **Logs** : messages, membres, vocal, modération et serveur, un salon par catégorie, salons ignorés.
 - [x] **Phase 2 — Sécurité** : AutoMod (spam, mentions, invitations, liens, mots interdits, majuscules + moteur de règles ET/OU), anti-raid (lockdown / quarantaine, `/lockdown`), anti-nuke (journal d'audit), vérification (bouton, captcha image local, page web + Cloudflare Turnstile), sauvegardes et templates (`/backup`).
 - [x] Logs de sanctions en carte : PP du membre sanctionné, durée, raison, statut du MP, dossier et modérateur.
-- [ ] Tickets + transcripts web, appels de sanction, candidatures
-- [ ] Rôles (reaction roles, autoroles, persistants), bienvenue en image, suggestions, invite tracking
-- [ ] Bump Disboard, XP / niveaux / prestige, giveaways, quêtes, analytique, sondages, quiz, commandes perso, messages programmés
-- [ ] Économie, boutique, mini-jeux
-- [ ] White-label, éditeur de messages, leaderboards web
+- [x] **Phase 3 — Rôles & onboarding** : panneaux de rôles (boutons, menu, réactions), autorôles, rôles persistants, bienvenue/départ avec carte image, suggestions, suivi des invitations, tickets (formulaires, claim, priorités, transcripts web, note de satisfaction).
+- [x] **Phase 4 — Engagement** : bump Disboard (rappel 2 h, classement, récompenses), niveaux/XP (vocal anti-AFK, paliers, prestige, `/rank`, classement web), giveaways à conditions, quêtes, analytique, sondages, quiz, commandes perso, messages programmés (intervalle ou cron).
+- [x] **Phase 5 — Économie & jeux** : `/balance` `/daily` `/work` `/pay` boutique, inventaire, coinflip, dice, 8ball, rps, blackjack, slots.
+- [x] **Phase 6 — Formulaires & dashboard** : appels de sanction sur `/appeal/{serveur}`, candidatures, réglages de chaque module générés depuis un schéma, éditeur de tous les textes, statistiques, white-label (token chiffré).
+
+### Ajouter un réglage à un module
+Chaque module déclare `settings` (schéma de champs) dans `src/modules/<id>/index.ts` ; la page `/dashboard/{serveur}/m/<id>` est générée et validée automatiquement (`src/web/schema.ts`).
 
 L'audio (Lavalink) est volontairement hors périmètre.

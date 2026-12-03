@@ -19,17 +19,22 @@ if (-not (Test-Path "$env:USERPROFILE\.cloudflared\cert.pem")) {
   & $cloudflared tunnel login
 }
 
-$existing = & $cloudflared tunnel list --output json | ConvertFrom-Json | Where-Object { $_.name -eq $TunnelName }
+# Windows PowerShell 5.1 : ConvertFrom-Json renvoie le tableau comme un seul objet,
+# ForEach-Object le deroule pour que le filtre par nom s'applique a chaque tunnel.
+function Find-NocturneTunnel {
+  (& $cloudflared tunnel list --output json | Out-String | ConvertFrom-Json) | ForEach-Object { $_ } | Where-Object { $_.name -eq $TunnelName } | Select-Object -First 1
+}
+
+$existing = Find-NocturneTunnel
 if (-not $existing) {
   & $cloudflared tunnel create $TunnelName
-  $existing = & $cloudflared tunnel list --output json | ConvertFrom-Json | Where-Object { $_.name -eq $TunnelName }
+  $existing = Find-NocturneTunnel
 }
-$id = $existing.id
+$id = [string]$existing.id
+if ($id -notmatch '^[0-9a-f-]{36}$') { throw "Identifiant de tunnel introuvable pour '$TunnelName'" }
 $credentials = "$env:USERPROFILE\.cloudflared\$id.json"
 
-& $cloudflared tunnel route dns $TunnelName $Hostname
-
-@"
+$yaml = @"
 tunnel: $id
 credentials-file: $credentials
 
@@ -37,6 +42,10 @@ ingress:
   - hostname: $Hostname
     service: http://localhost:$Port
   - service: http_status:404
-"@ | Set-Content -Encoding utf8 "$Dir\config.yml"
+"@
+[IO.File]::WriteAllText("$Dir\config.yml", $yaml, (New-Object Text.UTF8Encoding $false))
+
+# --config : sans lui, cloudflared lit ~/.cloudflared/config.yml (un autre tunnel) et y route le DNS.
+& $cloudflared --config "$Dir\config.yml" tunnel route dns --overwrite-dns $id $Hostname
 
 Write-Host "[tunnel] Pret : $Hostname -> http://localhost:$Port (config : $Dir\config.yml)"

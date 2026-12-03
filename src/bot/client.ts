@@ -1,8 +1,14 @@
 import { ActivityType, Client, GatewayIntentBits, Partials } from "discord.js";
 import { logger } from "../core/logger";
 import { commands, events } from "./registry";
+import { shouldHandle } from "./routing";
 
-export function createClient(): Client {
+/**
+ * Cree un client Discord avec tous les gestionnaires des modules.
+ * dedicatedGuildId : client white-label qui ne sert que ce serveur.
+ */
+export function createClient(options: { dedicatedGuildId?: string; status?: string } = {}): Client {
+  const dedicated = options.dedicatedGuildId ?? null;
   const client = new Client({
     intents: [
       GatewayIntentBits.Guilds,
@@ -18,19 +24,19 @@ export function createClient(): Client {
     ],
     partials: [Partials.Message, Partials.Channel, Partials.Reaction, Partials.GuildMember, Partials.User],
     allowedMentions: { parse: ["users", "roles"], repliedUser: false },
-    presence: { activities: [{ name: "la nuit tomber", type: ActivityType.Watching }] },
+    presence: { activities: [{ name: options.status || "la nuit tomber", type: ActivityType.Watching }] },
   });
 
   for (const handler of events) {
     const listener = (...args: unknown[]) => {
-      Promise.resolve((handler.run as (...a: unknown[]) => unknown)(client, ...args)).catch((err) =>
-        logger.error(`Evenement ${String(handler.event)} :`, err),
-      );
+      // Evenements de demarrage (clientReady) : toujours traites ; sinon routage white-label.
+      if (handler.event !== "clientReady" && !shouldHandle(client, dedicated, args)) return;
+      Promise.resolve((handler.run as (...a: unknown[]) => unknown)(client, ...args)).catch((err) => logger.error(`Evenement ${String(handler.event)} :`, err));
     };
     if (handler.once) client.once(handler.event, listener);
     else client.on(handler.event, listener);
   }
 
-  logger.info(`${commands.size} commandes et ${events.length} gestionnaires d'evenements charges`);
+  if (!dedicated) logger.info(`${commands.size} commandes et ${events.length} gestionnaires d'evenements charges`);
   return client;
 }

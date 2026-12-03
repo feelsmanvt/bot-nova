@@ -1,0 +1,13 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<h1><%= settings.title %></h1>
+<p class="subtitle"><%- settings.description %></p>
+<% if (typeof extraTop !== "undefined" && extraTop) { %><div class="card"><%- extraTop %></div><% } %>
+<form method="post" action="/dashboard/<%= guild.id %>/m/<%= moduleId %>">
+  <input type="hidden" name="_csrf" value="<%= csrf %>" />
+  <div class="card">
+    <%- include("../partials/fields", { fields: settings.fields, values: values, prefix: "", opts, displayValue }) %>
+  </div>
+  <div class="form-actions"><button class="btn" type="submit">Enregistrer</button></div>
+</form>
+<%- include("../partials/sidebar-end") %>

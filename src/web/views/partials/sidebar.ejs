@@ -4,9 +4,13 @@
     <a class="back-link" href="/dashboard">← Mes serveurs</a>
     <div class="guild-name"><% if (guild.iconUrl) { %><img src="<%= guild.iconUrl %>" alt="" /><% } %><span><%= guild.name %></span></div>
     <a class="nav-link <%= active === 'overview' ? 'active' : '' %>" href="/dashboard/<%= guild.id %>">Vue d'ensemble</a>
-    <div class="nav-title">Modules</div>
-    <% navModules.forEach(m => { %>
-      <a class="nav-link <%= active === m.id ? 'active' : '' %> <%= config.modules[m.id] === false ? 'disabled' : '' %>" href="/dashboard/<%= guild.id %>/<%= m.id %>"><%= m.name %></a>
+    <% (typeof navGroups !== "undefined" ? navGroups : []).forEach(group => { const open = group.items.some(i => i.id === active); %>
+      <details class="nav-group" <%= open || group.title === "Modération & sécurité" ? "open" : "" %>>
+        <summary class="nav-title"><%= group.title %></summary>
+        <% group.items.forEach(i => { %>
+          <a class="nav-link <%= active === i.id ? 'active' : '' %> <%= i.disabled ? 'disabled' : '' %>" href="<%= i.href %>"><%= i.name %></a>
+        <% }) %>
+      </details>
     <% }) %>
     <% if (user) { %>
       <div class="side-user">

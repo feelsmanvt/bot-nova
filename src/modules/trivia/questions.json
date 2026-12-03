@@ -1,0 +1,52 @@
+{
+  "culture": [
+    { "q": "Qui a peint « La Nuit étoilée » ?", "a": ["Vincent van Gogh", "Claude Monet", "Pablo Picasso", "Salvador Dalí"] },
+    { "q": "Quel auteur a écrit « Les Misérables » ?", "a": ["Victor Hugo", "Émile Zola", "Gustave Flaubert", "Honoré de Balzac"] },
+    { "q": "Combien de joueurs compte une équipe de football sur le terrain ?", "a": ["11", "10", "12", "9"] },
+    { "q": "Dans quel pays est né le compositeur Frédéric Chopin ?", "a": ["Pologne", "France", "Autriche", "Allemagne"] },
+    { "q": "Quel instrument possède 88 touches dans sa version standard ?", "a": ["Le piano", "L'orgue", "L'accordéon", "Le clavecin"] },
+    { "q": "Quel film de 1997 raconte le naufrage d'un paquebot célèbre ?", "a": ["Titanic", "Poséidon", "Abyss", "Le Grand Bleu"] },
+    { "q": "Qui a écrit « Le Petit Prince » ?", "a": ["Antoine de Saint-Exupéry", "Jules Verne", "Albert Camus", "Marcel Pagnol"] },
+    { "q": "Quelle est la langue la plus parlée au monde en langue maternelle ?", "a": ["Le mandarin", "L'anglais", "L'espagnol", "L'hindi"] }
+  ],
+  "science": [
+    { "q": "Quel est le symbole chimique de l'or ?", "a": ["Au", "Ag", "Or", "Go"] },
+    { "q": "Quelle planète est la plus proche du Soleil ?", "a": ["Mercure", "Vénus", "Mars", "Terre"] },
+    { "q": "Combien d'os compte le squelette humain adulte ?", "a": ["206", "212", "198", "250"] },
+    { "q": "Quelle est la vitesse approximative de la lumière dans le vide ?", "a": ["300 000 km/s", "30 000 km/s", "3 000 km/s", "3 000 000 km/s"] },
+    { "q": "Quel gaz les plantes absorbent-elles pour la photosynthèse ?", "a": ["Le dioxyde de carbone", "L'oxygène", "L'azote", "L'hydrogène"] },
+    { "q": "Quelle est la plus grande planète du système solaire ?", "a": ["Jupiter", "Saturne", "Neptune", "Uranus"] },
+    { "q": "À quelle température l'eau bout-elle au niveau de la mer ?", "a": ["100 °C", "90 °C", "110 °C", "120 °C"] },
+    { "q": "Quel organe produit l'insuline ?", "a": ["Le pancréas", "Le foie", "Les reins", "La rate"] }
+  ],
+  "histoire": [
+    { "q": "En quelle année a eu lieu la prise de la Bastille ?", "a": ["1789", "1792", "1776", "1804"] },
+    { "q": "Qui était le premier homme à marcher sur la Lune ?", "a": ["Neil Armstrong", "Buzz Aldrin", "Youri Gagarine", "Michael Collins"] },
+    { "q": "En quelle année est tombé le mur de Berlin ?", "a": ["1989", "1991", "1987", "1985"] },
+    { "q": "Quel empereur français a été exilé sur l'île de Sainte-Hélène ?", "a": ["Napoléon Ier", "Napoléon III", "Louis XVIII", "Charles X"] },
+    { "q": "Quelle civilisation a construit le Machu Picchu ?", "a": ["Les Incas", "Les Aztèques", "Les Mayas", "Les Olmèques"] },
+    { "q": "En quelle année s'est terminée la Seconde Guerre mondiale ?", "a": ["1945", "1944", "1946", "1939"] },
+    { "q": "Qui a été la première femme à recevoir un prix Nobel ?", "a": ["Marie Curie", "Rosalind Franklin", "Ada Lovelace", "Irène Joliot-Curie"] },
+    { "q": "Quelle ville était la capitale de l'Empire byzantin ?", "a": ["Constantinople", "Rome", "Athènes", "Alexandrie"] }
+  ],
+  "geographie": [
+    { "q": "Quelle est la capitale de l'Australie ?", "a": ["Canberra", "Sydney", "Melbourne", "Perth"] },
+    { "q": "Quel est le plus long fleuve de France ?", "a": ["La Loire", "La Seine", "Le Rhône", "La Garonne"] },
+    { "q": "Quel est le plus grand océan du monde ?", "a": ["Le Pacifique", "L'Atlantique", "L'Indien", "L'Arctique"] },
+    { "q": "Dans quel pays se trouve le mont Fuji ?", "a": ["Japon", "Chine", "Corée du Sud", "Népal"] },
+    { "q": "Quelle est la capitale du Canada ?", "a": ["Ottawa", "Toronto", "Montréal", "Vancouver"] },
+    { "q": "Quel désert est le plus grand désert chaud du monde ?", "a": ["Le Sahara", "Le Gobi", "Le Kalahari", "L'Atacama"] },
+    { "q": "Combien de continents compte-t-on traditionnellement ?", "a": ["7", "5", "6", "8"] },
+    { "q": "Quel pays a la plus grande superficie ?", "a": ["La Russie", "Le Canada", "La Chine", "Les États-Unis"] }
+  ],
+  "jeux": [
+    { "q": "Quel plombier moustachu est la mascotte de Nintendo ?", "a": ["Mario", "Luigi", "Wario", "Toad"] },
+    { "q": "Dans Minecraft, quel minerai faut-il pour fabriquer une pioche capable de miner l'obsidienne ?", "a": ["Le diamant", "Le fer", "L'or", "La pierre"] },
+    { "q": "Quel est le nom de la princesse dans la série The Legend of Zelda ?", "a": ["Zelda", "Peach", "Daisy", "Rosalina"] },
+    { "q": "Quel jeu a popularisé le mode « battle royale » en 2017 avec ses constructions ?", "a": ["Fortnite", "PUBG", "Apex Legends", "Warzone"] },
+    { "q": "Quel Pokémon porte le numéro 25 ?", "a": ["Pikachu", "Salamèche", "Bulbizarre", "Évoli"] },
+    { "q": "Quel studio a créé la série The Witcher en jeu vidéo ?", "a": ["CD Projekt Red", "Ubisoft", "Bethesda", "BioWare"] },
+    { "q": "Dans Tetris, combien de carrés compose chaque pièce ?", "a": ["4", "3", "5", "6"] },
+    { "q": "Quel est le nom du hérisson bleu de Sega ?", "a": ["Sonic", "Shadow", "Knuckles", "Tails"] }
+  ]
+}

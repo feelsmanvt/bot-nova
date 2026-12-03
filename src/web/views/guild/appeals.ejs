@@ -1,0 +1,31 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<% const STATUS = { pending: ["En attente", "warn"], accepted: ["Acceptée", "on"], refused: ["Refusée", "danger"] }; %>
+<h1>Appels reçus</h1>
+<p class="subtitle">Formulaire public : <code>/appeal/<%= guild.id %></code>. Réglages dans <a href="/dashboard/<%= guild.id %>/m/appeals">Appels</a>.</p>
+<% if (!appeals.length) { %>
+  <div class="card muted">Aucun appel pour l'instant.</div>
+<% } %>
+<% appeals.forEach(a => { %>
+  <div class="card">
+    <div class="row" style="justify-content: space-between;">
+      <h2 style="margin: 0;">#<%= a.id %> · <%= a.username %> <span class="muted small">(<%= a.user_id %>)</span></h2>
+      <span class="badge <%= STATUS[a.status][1] %>"><%= STATUS[a.status][0] %></span>
+    </div>
+    <p class="muted small"><%= a.sanction === "ban" ? "Bannissement" : "Mute" %> · <%= new Date(a.created_at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) %></p>
+    <blockquote class="quote"><%= a.message %></blockquote>
+    <% if (a.response) { %><p class="small"><strong>Réponse :</strong> <%= a.response %></p><% } %>
+    <% if (a.status === "pending") { %>
+      <form method="post" action="/dashboard/<%= guild.id %>/appeals/<%= a.id %>">
+        <input type="hidden" name="_csrf" value="<%= csrf %>" />
+        <label for="note-<%= a.id %>">Message au membre (optionnel)</label>
+        <textarea id="note-<%= a.id %>" name="note" rows="2"></textarea>
+        <div class="row" style="margin-top: 10px;">
+          <button class="btn small" name="decision" value="accept" type="submit">Accepter et lever la sanction</button>
+          <button class="btn small danger" name="decision" value="refuse" type="submit">Refuser</button>
+        </div>
+      </form>
+    <% } %>
+  </div>
+<% }) %>
+<%- include("../partials/sidebar-end") %>

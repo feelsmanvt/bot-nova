@@ -1,0 +1,369 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import path from "node:path";
+import ejs from "ejs";
+// Charge tous les modules (enregistre valeurs par defaut et textes).
+import { commands, modules } from "../src/bot/registry";
+import { contextFor } from "../src/bot/context";
+import { guildIdOf, shouldHandle, assignGuild, releaseGuild } from "../src/bot/routing";
+import { cronMatches, nextCronRun, parseCron } from "../src/core/cron";
+import { defaultGuildConfig, getGuildConfig, moduleConfig, replaceGuildConfigSection, updateGuildConfig } from "../src/core/guildConfig";
+import { argsVars, renderTemplate } from "../src/core/template";
+import { db } from "../src/db";
+import { allKeys, LOCALES } from "../src/i18n";
+import { dayHour, recordMember, recordMessage, summary } from "../src/modules/analytics";
+import { canAppeal } from "../src/modules/appeals";
+import { isBumpConfirmation, recordBump, topBumpers } from "../src/modules/bump";
+import { parseTrigger } from "../src/modules/customcommands";
+import { addBalance, getWallet, nextDailyStreak, transfer, trySpend } from "../src/modules/economy/service";
+import { blackjackOutcome, blackjackPayout, handValue, rpsResult, slotMultiplier, type Card } from "../src/modules/games/logic";
+import { drawWinners } from "../src/modules/giveaways";
+import { findUsedInvite, inviteStats } from "../src/modules/invites";
+import { multiplierFor, rewardRolesFor, voiceEligible } from "../src/modules/levels";
+import { addXp, getLevel, levelFromXp, rankOf, totalXpForLevel, xpForNext } from "../src/modules/levels/service";
+import { bar, tally } from "../src/modules/polls";
+import { advanceQuests, periodKey } from "../src/modules/quests/service";
+import { emojiKey, parseEmojiInput } from "../src/modules/roles";
+import { isDue } from "../src/modules/scheduled";
+import { castVote, voteCounts } from "../src/modules/suggestions";
+import { escapeHtml, renderTranscript } from "../src/modules/tickets/transcript";
+import { ticketChannelName } from "../src/modules/tickets";
+import bank from "../src/modules/trivia/questions.json";
+import { parseCustom, shuffle } from "../src/modules/trivia";
+import { decryptToken, encryptToken, looksLikeToken } from "../src/modules/whitelabel";
+import { displayValue, parseField, parseFields, type Field, type GuildOptions } from "../src/web/schema";
+
+const G = "500000000000000005";
+const OPTS: GuildOptions = {
+  channels: [{ id: "111111111111111111", name: "general" }],
+  categories: [{ id: "222222222222222222", name: "Tickets" }],
+  voices: [{ id: "333333333333333333", name: "Vocal" }],
+  roles: [{ id: "444444444444444444", name: "Membre" }],
+};
+const card = (rank: string): Card => ({ rank, suit: "♠" });
+
+// ---- Infrastructure ----
+
+test("registre : 26 modules, commandes uniques, textes complets dans les 3 langues", () => {
+  assert.equal(modules.length, 26);
+  assert.ok(commands.size >= 50 && commands.size <= 100, `${commands.size} commandes (limite Discord : 100)`);
+  const fr = Object.keys(LOCALES.fr).sort();
+  for (const lang of ["en", "es"]) assert.deepEqual(Object.keys(LOCALES[lang]).sort(), fr, `cles manquantes en ${lang}`);
+  for (const m of modules.filter((x) => x.toggleable)) assert.ok(LOCALES.fr[`module.${m.id}`], `nom traduit pour ${m.id}`);
+});
+
+test("config : valeurs par defaut des modules, remplacement de section, textes personnalises", () => {
+  const defaults = defaultGuildConfig();
+  assert.equal((defaults.levels as { formula: { c: number } }).formula.c, 100);
+  assert.equal(defaults.modules.tickets, false, "tickets desactives par defaut");
+  assert.equal(defaults.modules.levels, true);
+  updateGuildConfig(G, { messages: { "core.ping": "Pong perso {ws}" } });
+  assert.equal(contextFor(G).t("core.ping", { ws: 5 }), "Pong perso 5");
+  replaceGuildConfigSection(G, "messages", {});
+  assert.match(contextFor(G).t("core.ping", { ws: 5 }), /Latence/);
+  assert.ok(allKeys().includes("tickets.created"));
+});
+
+test("formulaires generes : types simples, groupes et listes", () => {
+  const fields: Field[] = [
+    { key: "on", type: "bool", label: "" },
+    { key: "n", type: "number", label: "", min: 0, max: 10 },
+    { key: "d", type: "duration", label: "" },
+    { key: "c", type: "channel", label: "" },
+    { key: "r", type: "roles", label: "" },
+    { key: "s", type: "select", label: "", options: [["a", "A"], ["b", "B"]] },
+    { key: "col", type: "color", label: "" },
+    { key: "lines", type: "strings", label: "", max: 2 },
+    { key: "grp", type: "group", label: "", fields: [{ key: "x", type: "number", label: "", min: 1, max: 5 }] },
+    { key: "items", type: "list", label: "", max: 3, fields: [{ key: "name", type: "text", label: "" }, { key: "id", type: "id" }, { key: "cat", type: "category", label: "" }] },
+  ];
+  const parsed = parseFields(
+    fields,
+    {
+      on: "on",
+      n: "99",
+      d: "1h30m",
+      c: "999999999999999999",
+      r: ["444444444444444444", "nope"],
+      s: "z",
+      col: "#ff0000",
+      lines: "a\n\nb\nc",
+      grp: { x: "0" },
+      items: [{ name: "Support", id: "abc12345", cat: "222222222222222222" }, { name: "", cat: "222222222222222222" }, { name: "Autre" }],
+    },
+    OPTS,
+  );
+  assert.deepEqual(parsed, {
+    on: true,
+    n: 10,
+    d: 90 * 60_000,
+    c: null,
+    r: ["444444444444444444"],
+    s: "a",
+    col: 0xff0000,
+    lines: ["a", "b"],
+    grp: { x: 1 },
+    items: [
+      { name: "Support", id: "abc12345", cat: "222222222222222222" },
+      { name: "Autre", id: (parsed.items as { id: string }[])[1].id, cat: null },
+    ],
+  });
+  assert.match((parsed.items as { id: string }[])[1].id, /^[a-f0-9]{8}$/, "identifiant genere pour un nouvel element");
+  assert.equal(parseField({ key: "n", type: "number", label: "", min: 0, max: 10 }, "abc", OPTS, 7), 7, "valeur invalide : on garde l'actuelle");
+  assert.equal(displayValue({ key: "d", type: "duration", label: "" }, 90 * 60_000), "1h30m");
+  assert.equal(displayValue({ key: "c", type: "color", label: "" }, 0xc8ccd4), "#c8ccd4");
+});
+
+test("toutes les pages de reglages generees se rendent", async () => {
+  const views = path.join(__dirname, "..", "src", "web", "views");
+  const withSettings = modules.filter((m) => m.settings);
+  assert.equal(withSettings.length, 14);
+  for (const mod of withSettings) {
+    const html = await ejs.renderFile(path.join(views, "guild", "module.ejs"), {
+      user: null,
+      csrf: "tok",
+      saved: false,
+      title: mod.settings!.title,
+      active: mod.id,
+      moduleId: mod.id,
+      guild: { id: "1", name: "S", iconUrl: null },
+      config: defaultGuildConfig(),
+      navGroups: [],
+      settings: mod.settings,
+      values: defaultGuildConfig()[mod.id] ?? {},
+      opts: OPTS,
+      displayValue,
+    });
+    assert.match(html, /name="_csrf"/, mod.id);
+  }
+});
+
+test("gabarits de texte et commandes perso", () => {
+  assert.equal(renderTemplate("Salut {user} sur {server} ({count}) {inconnu}", { user: "<@1>", server: "Nuit", count: 42 }), "Salut <@1> sur Nuit (42) {inconnu}");
+  assert.equal(renderTemplate("{random:a|b|c}", {}, () => 2), "c");
+  assert.equal(renderTemplate("{args.2} / {args}", argsVars(["un", "deux"])), "deux / un deux");
+  assert.deepEqual(parseTrigger("!Regles   vite", "!"), { name: "regles", args: ["vite"] });
+  assert.equal(parseTrigger("bonjour", "!"), null);
+  assert.equal(parseTrigger("!", "!"), null);
+});
+
+test("cron et messages programmes", () => {
+  const cron = parseCron("0 20 * * 5")!;
+  assert.ok(cron);
+  assert.equal(cronMatches(cron, new Date(2026, 11, 4, 20, 0)), true, "vendredi 4 decembre 2026, 20 h");
+  assert.equal(cronMatches(cron, new Date(2026, 11, 3, 20, 0)), false);
+  assert.equal(parseCron("*/15 9-17 * * 1-5")!.minutes.size, 4);
+  assert.equal(parseCron("60 * * * *"), null);
+  assert.equal(parseCron("abc"), null);
+  assert.equal(nextCronRun(cron, new Date(2026, 11, 2, 12, 0))!.getDate(), 4);
+  assert.equal(isDue({ mode: "cron", cron: "30 9 * * *", everyHours: 1, enabled: true }, new Date(2026, 0, 1, 9, 30)), true);
+  assert.equal(isDue({ mode: "cron", cron: "30 9 * * *", everyHours: 1, enabled: false }, new Date(2026, 0, 1, 9, 30)), false);
+  assert.equal(isDue({ mode: "interval", cron: "", everyHours: 1, enabled: true }, new Date(2026, 0, 1, 9, 0)), true);
+  assert.equal(isDue({ mode: "interval", cron: "", everyHours: 1, enabled: true }, new Date(2026, 0, 1, 9, 1)), false);
+});
+
+// ---- Economie & jeux ----
+
+test("economie : solde, depense atomique, virement, serie du daily", () => {
+  addBalance(G, "a", 100);
+  assert.equal(trySpend(G, "a", 150), false);
+  assert.equal(getWallet(G, "a").balance, 100, "rien n'est debite si le solde est insuffisant");
+  assert.equal(transfer(G, "a", "b", 60), true);
+  assert.equal(transfer(G, "a", "b", 60), false);
+  assert.equal(getWallet(G, "a").balance, 40);
+  assert.equal(getWallet(G, "b").balance, 60);
+  const day = 86_400_000;
+  assert.equal(nextDailyStreak(0, 0, 10 * day), 1);
+  assert.equal(nextDailyStreak(10 * day, 3, 10.5 * day), null, "cooldown de 24 h");
+  assert.equal(nextDailyStreak(10 * day, 3, 11.5 * day), 4, "serie continue entre 24 et 48 h");
+  assert.equal(nextDailyStreak(10 * day, 3, 13 * day), 1, "serie cassee apres 48 h");
+});
+
+test("jeux : blackjack, machine a sous, pierre-feuille-ciseaux", () => {
+  assert.equal(handValue([card("A"), card("K")]), 21);
+  assert.equal(handValue([card("A"), card("A"), card("9")]), 21);
+  assert.equal(handValue([card("K"), card("Q"), card("5")]), 25);
+  assert.equal(blackjackOutcome([card("A"), card("K")], [card("10"), card("9")]), "blackjack");
+  assert.equal(blackjackOutcome([card("10"), card("8")], [card("10"), card("K"), card("5")]), "win", "croupier saute");
+  assert.equal(blackjackOutcome([card("10"), card("8")], [card("10"), card("8")]), "push");
+  assert.equal(blackjackOutcome([card("10"), card("8"), card("9")], [card("2"), card("3")]), "lose");
+  assert.equal(blackjackPayout("blackjack", 100), 250);
+  assert.equal(blackjackPayout("win", 100), 200);
+  assert.equal(blackjackPayout("push", 100), 100);
+  assert.equal(blackjackPayout("lose", 100), 0);
+  assert.equal(slotMultiplier(["💎", "💎", "💎"]), 15);
+  assert.equal(slotMultiplier(["💎", "⭐", "💎"]), 1.5);
+  assert.equal(slotMultiplier(["💎", "⭐", "🍒"]), 0);
+  assert.equal(rpsResult("pierre", "ciseaux"), "win");
+  assert.equal(rpsResult("pierre", "feuille"), "lose");
+  assert.equal(rpsResult("feuille", "feuille"), "draw");
+});
+
+// ---- Engagement ----
+
+test("niveaux : formule, niveau depuis l'XP, rang, multiplicateurs, recompenses, anti-AFK", () => {
+  const f = { a: 5, b: 50, c: 100 };
+  assert.equal(xpForNext(0, f), 100);
+  assert.equal(xpForNext(1, f), 155);
+  assert.equal(totalXpForLevel(2, f), 255);
+  assert.deepEqual(levelFromXp(254, f), { level: 1, current: 154, needed: 155 });
+  assert.equal(levelFromXp(255, f).level, 2);
+  const r = addXp(G, "x1", 300, f, { messages: 1, at: 5 });
+  assert.deepEqual([r.before, r.after], [0, 2]);
+  addXp(G, "x2", 50, f);
+  assert.equal(rankOf(G, "x1"), 1);
+  assert.equal(rankOf(G, "x2"), 2);
+  assert.equal(getLevel(G, "x1").messages, 1);
+  assert.equal(multiplierFor(["r1", "r2"], [{ roleId: "r1", multiplier: 1.5 }, { roleId: "r2", multiplier: 2 }, { roleId: "r3", multiplier: 5 }]), 2);
+  assert.equal(multiplierFor([], []), 1);
+  const rewards = [{ level: 5, roleId: "a" }, { level: 10, roleId: "b" }, { level: 20, roleId: "c" }];
+  assert.deepEqual(rewardRolesFor(12, rewards, true), ["a", "b"]);
+  assert.deepEqual(rewardRolesFor(12, rewards, false), ["b"]);
+  assert.deepEqual(rewardRolesFor(1, rewards, false), []);
+  const base = { selfMute: false, selfDeaf: false, serverMute: false, serverDeaf: false, isAfkChannel: false };
+  assert.equal(voiceEligible(base, 2, true), true);
+  assert.equal(voiceEligible({ ...base, selfMute: true }, 2, true), false);
+  assert.equal(voiceEligible(base, 1, true), false, "seul dans le salon");
+  assert.equal(voiceEligible(base, 1, false), true, "anti-AFK desactive");
+  assert.equal(voiceEligible({ ...base, isAfkChannel: true }, 3, false), false);
+});
+
+test("quetes : periodes et recompense versee une seule fois", () => {
+  assert.equal(periodKey("daily", new Date("2026-12-02T10:00:00Z")), "2026-12-02");
+  assert.equal(periodKey("weekly", new Date("2026-12-02T10:00:00Z")), "2026-W49");
+  assert.equal(periodKey("weekly", new Date("2027-01-01T10:00:00Z")), "2026-W53");
+  const now = new Date("2026-12-02T10:00:00Z");
+  const before = getWallet(G, "q1").balance;
+  assert.deepEqual(advanceQuests(G, "q1", "messages", 19, now), []);
+  const done = advanceQuests(G, "q1", "messages", 5, now).map((q) => q.id);
+  assert.deepEqual(done, ["msg20"]);
+  assert.deepEqual(advanceQuests(G, "q1", "messages", 5, now), [], "deja terminee");
+  assert.equal(getWallet(G, "q1").balance, before + 100);
+});
+
+test("bump : detection Disboard, compteur et classement", () => {
+  const msg = (author: string, description: string) => ({ author: { id: author }, embeds: [{ description, title: null }] }) as never;
+  assert.equal(isBumpConfirmation(msg("302050872383242240", "Bump done! :thumbsup: Check it on DISBOARD")), true);
+  assert.equal(isBumpConfirmation(msg("302050872383242240", "Bump effectué ! 👍")), true);
+  assert.equal(isBumpConfirmation(msg("302050872383242240", "Please wait another 87 minutes until the server can be bumped")), false);
+  assert.equal(isBumpConfirmation(msg("123", "Bump done!")), false, "seul Disboard compte");
+  assert.equal(recordBump(G, "b1"), 1);
+  assert.equal(recordBump(G, "b1"), 2);
+  recordBump(G, "b2");
+  assert.deepEqual(topBumpers(G).map((r) => [r.userId, r.count]), [["b1", 2], ["b2", 1]]);
+});
+
+test("invitations : invitation utilisee et statistiques (faux, departs rapides)", () => {
+  const before = new Map([["abc", { uses: 3, inviterId: "i1" }], ["once", { uses: 0, inviterId: "i2" }]]);
+  assert.deepEqual(findUsedInvite(before, new Map([["abc", { uses: 4, inviterId: "i1" }], ["once", { uses: 0, inviterId: "i2" }]])), { code: "abc", inviterId: "i1" });
+  assert.deepEqual(findUsedInvite(before, new Map([["abc", { uses: 3, inviterId: "i1" }]])), { code: "once", inviterId: "i2" }, "invitation a usage unique disparue");
+  assert.equal(findUsedInvite(before, before), null);
+  const ins = db().prepare("INSERT INTO invite_joins (guild_id, user_id, inviter_id, code, joined_at, left_at, fake) VALUES (?, ?, ?, ?, ?, ?, ?)");
+  ins.run(G, "m1", "inv", "c", 0, null, 0);
+  ins.run(G, "m2", "inv", "c", 0, 3_600_000, 0);
+  ins.run(G, "m3", "inv", "c", 0, 5 * 86_400_000, 0);
+  ins.run(G, "m4", "inv", "c", 0, null, 1);
+  assert.deepEqual(inviteStats(G, "inv", 24), { total: 4, left: 2, quick: 1, fake: 1, valid: 1 });
+});
+
+test("giveaways, sondages et suggestions", () => {
+  const winners = drawWinners(["a", "b", "c", "d"], 2, ["a"]);
+  assert.equal(winners.length, 2);
+  assert.ok(!winners.includes("a") && new Set(winners).size === 2);
+  assert.deepEqual(drawWinners(["a"], 3), ["a"]);
+  const poll = Number(db().prepare("INSERT INTO polls (guild_id, channel_id, author_id, question, options) VALUES (?, ?, ?, ?, ?)").run(G, "c", "u", "Q", '["a","b","c"]').lastInsertRowid);
+  const vote = db().prepare("INSERT INTO poll_votes (poll_id, user_id, option) VALUES (?, ?, ?)");
+  vote.run(poll, "u1", 0);
+  vote.run(poll, "u2", 0);
+  vote.run(poll, "u2", 2);
+  assert.deepEqual(tally(poll, 3), { counts: [2, 0, 1], voters: 2 });
+  assert.equal(bar(1, 4, 8), "██░░░░░░");
+  assert.equal(castVote(77, "u", 1), true);
+  assert.equal(castVote(77, "v", -1), true);
+  assert.deepEqual(voteCounts(77), { up: 1, down: 1 });
+  assert.equal(castVote(77, "u", 1), false, "revoter pareil retire le vote");
+  assert.deepEqual(voteCounts(77), { up: 0, down: 1 });
+});
+
+test("quiz : banque locale valide et questions du serveur", () => {
+  const all = Object.values(bank as Record<string, { q: string; a: string[] }[]>).flat();
+  assert.ok(all.length >= 40);
+  for (const q of all) assert.ok(q.q && q.a.length === 4 && new Set(q.a).size === 4, q.q);
+  assert.deepEqual(parseCustom(["Capitale ? | Paris | Lyon | Nice", "incomplet | x", "| vide | x"]), [{ q: "Capitale ?", a: ["Paris", "Lyon", "Nice"] }]);
+  assert.deepEqual(shuffle([1, 2, 3, 4]).sort(), [1, 2, 3, 4]);
+});
+
+test("analytique : jour/heure de Paris, cumul et retention", () => {
+  assert.deepEqual(dayHour(new Date("2026-12-02T23:30:00Z")), { day: "2026-12-03", hour: 0 });
+  const now = new Date();
+  recordMessage(G, "chan1", now);
+  recordMessage(G, "chan1", now);
+  recordMember(G, "joins", now);
+  const s = summary(G, 7, now);
+  assert.equal(s.messagesPerDay.at(-1), 2);
+  assert.equal(s.joinsPerDay.at(-1), 1);
+  assert.equal(s.topChannels[0].channelId, "chan1");
+  assert.equal(s.heatmap.flat().reduce((a, b) => a + b, 0), 2);
+});
+
+// ---- Roles, tickets, appels, white-label ----
+
+test("roles : emojis de reaction", () => {
+  assert.equal(parseEmojiInput("<:lune:123456789012345678>"), "123456789012345678");
+  assert.equal(parseEmojiInput(" 🌙 "), "🌙");
+  assert.equal(emojiKey({ id: "123", name: "lune" }), "123");
+  assert.equal(emojiKey({ id: null, name: "🌙" }), "🌙");
+});
+
+test("tickets : nom de salon et transcript HTML echappe", () => {
+  assert.equal(ticketChannelName(7, "Élodie_42!", "urgent"), "🔴-ticket-0007-elodie42");
+  assert.equal(escapeHtml(`<script>"x"</script>`), "&lt;script&gt;&quot;x&quot;&lt;/script&gt;");
+  const html = renderTranscript(
+    { guildName: "Nuit", ticketNumber: 3, category: "Support", ownerName: "bob", openedAt: 0, closedAt: 1, closedBy: "mod", answers: [{ question: "Pourquoi ?", answer: "<b>test</b>" }] },
+    [{ authorName: "bob", authorAvatar: "https://x/a.png", bot: false, createdAt: 0, content: "salut **toi** https://ex.com <img src=x>", attachments: [{ name: "f.png", url: "https://x/f.png" }], embeds: [] }],
+  );
+  assert.match(html, /<strong>toi<\/strong>/);
+  assert.match(html, /<a href="https:\/\/ex.com"/);
+  assert.doesNotMatch(html, /<img src=x>/, "HTML utilisateur neutralise");
+  assert.match(html, /&lt;b&gt;test&lt;\/b&gt;/);
+});
+
+test("appels : un appel en attente bloque, puis delai entre deux appels", () => {
+  assert.equal(canAppeal(G, "ap", 24, 0), true);
+  db().prepare("INSERT INTO appeals (guild_id, user_id, username, sanction, message, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(G, "ap", "x", "ban", "m", "pending", 0);
+  assert.equal(canAppeal(G, "ap", 24, 10), false);
+  db().prepare("UPDATE appeals SET status = 'refused' WHERE user_id = 'ap'").run();
+  assert.equal(canAppeal(G, "ap", 24, 3_600_000), false);
+  assert.equal(canAppeal(G, "ap", 24, 25 * 3_600_000), true);
+});
+
+test("white-label : token chiffre, format et routage des evenements", () => {
+  const secret = "s".repeat(40);
+  const token = "MTU3NzcxNzI5MTI4NDQzOTA4MA.GabcDE.abcdefghijklmnopqrstuvwxyz0123456789AB";
+  const enc = encryptToken(token, secret);
+  assert.ok(!enc.includes(token));
+  assert.equal(decryptToken(enc, secret), token);
+  assert.equal(decryptToken(enc, "autre-secret-autre-secret-autre-secret"), null);
+  assert.equal(looksLikeToken(token), true);
+  assert.equal(looksLikeToken("pas un token"), false);
+
+  assert.equal(guildIdOf([{ guildId: "g1" }]), "g1");
+  assert.equal(guildIdOf([{ guild: { id: "g2" } }]), "g2");
+  assert.equal(guildIdOf([{ message: { guildId: "g3" } }, {}]), "g3");
+  assert.equal(guildIdOf([{ id: "g4", ownerId: "o", members: {} }]), "g4");
+  assert.equal(guildIdOf(["texte", null]), null);
+  const main = {} as never;
+  const dedicated = {} as never;
+  assignGuild("gw", dedicated);
+  assert.equal(shouldHandle(main, null, [{ guildId: "gw" }]), false, "le bot principal ignore le serveur white-label");
+  assert.equal(shouldHandle(main, null, [{ guildId: "autre" }]), true);
+  assert.equal(shouldHandle(dedicated, "gw", [{ guildId: "gw" }]), true);
+  assert.equal(shouldHandle(dedicated, "gw", [{ guildId: "autre" }]), false);
+  releaseGuild("gw", dedicated);
+  assert.equal(shouldHandle(main, null, [{ guildId: "gw" }]), true);
+});
+
+test("config des modules lisible via moduleConfig", () => {
+  assert.equal(moduleConfig<{ prefix: string }>(G, "customcommands").prefix, "!");
+  assert.equal(getGuildConfig(G).locale, "fr");
+});

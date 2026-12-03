@@ -20,6 +20,18 @@ async function replyError(interaction: Repliable, message: string): Promise<void
 /** Distribue commandes slash, boutons, menus et formulaires vers leur module. */
 export async function handleInteraction(interaction: Interaction): Promise<void> {
   if (!interaction.isChatInputCommand() && !interaction.isMessageComponent() && !interaction.isModalSubmit()) return;
+  if (!interaction.inGuild() && !interaction.isChatInputCommand()) {
+    // Composants cliques en MP (ex : note d'un ticket) : seuls les gestionnaires allowDM les recoivent.
+    const [prefix, ...args] = interaction.customId.split(":");
+    const handler = components.get(prefix);
+    if (!handler?.allowDM) return;
+    try {
+      await handler.handle(interaction as never, contextFor(""), args);
+    } catch (err) {
+      logger.error(`Composant MP ${interaction.customId} :`, err);
+    }
+    return;
+  }
   if (!interaction.inCachedGuild()) {
     await interaction.reply({ content: t("fr", "common.guildOnly"), flags: MessageFlags.Ephemeral }).catch(() => null);
     return;
