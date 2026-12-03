@@ -387,3 +387,75 @@ test("composants : desactivation recursive sans toucher aux liens", async () => 
   assert.equal(c.components[2].accessory.disabled, true);
   assert.equal(c.components[0].disabled, undefined);
 });
+
+test("embeds : style global et personnalisation par commande", async () => {
+  const { styleEmbed, EMPTY_OVERRIDE } = await import("../src/bot/embedStyle");
+  const { COLORS } = await import("../src/bot/embeds");
+  const ctx = { guildId: "1", command: "rank", user: { id: "42", username: "luna", avatarUrl: "https://cdn/a.png" }, server: { name: "Nuit", iconUrl: "https://cdn/s.png" } };
+  const base = { global: { accent: null, success: null, error: null, footer: "", footerIcon: "", author: "", authorIcon: "", timestamp: false }, commands: {} };
+  // Sans reglage : l'embed est rendu tel quel (copie).
+  const src = { color: COLORS.accent, title: "Niveau", description: "Tu es niveau 3" };
+  assert.deepEqual(styleEmbed(src, base, ctx), src);
+  // Global : seules les couleurs par defaut changent, pied et auteur ajoutes s'ils manquent.
+  const g = { ...base, global: { ...base.global, accent: 0x112233, error: 0x445566, footer: "{server}", author: "{user.name}", authorIcon: "{user.avatar}" } };
+  const styled = styleEmbed(src, g, ctx);
+  assert.equal(styled.color, 0x112233);
+  assert.deepEqual(styled.footer, { text: "Nuit", icon_url: undefined });
+  assert.deepEqual(styled.author, { name: "luna", icon_url: "https://cdn/a.png" });
+  assert.equal(styleEmbed({ color: COLORS.danger }, g, ctx).color, 0x445566);
+  assert.equal(styleEmbed({ color: 0x5865f2 }, g, ctx).color, 0x5865f2);
+  // Par commande : modeles avec le texte d'origine, images https uniquement, desactive = ignore.
+  const o = { ...EMPTY_OVERRIDE, enabled: true, color: 0xabcdef, title: "🌙 {title}", description: "{user} — {description}", thumbnail: "{server.icon}", image: "http://non-https.png" };
+  const c = styleEmbed(src, { ...base, commands: { rank: o } }, ctx);
+  assert.equal(c.color, 0xabcdef);
+  assert.equal(c.title, "🌙 Niveau");
+  assert.equal(c.description, "<@42> — Tu es niveau 3");
+  assert.deepEqual(c.thumbnail, { url: "https://cdn/s.png" });
+  assert.equal(c.image, undefined);
+  assert.deepEqual(styleEmbed(src, { ...base, commands: { rank: { ...o, enabled: false } } }, ctx), src);
+  assert.deepEqual(styleEmbed(src, { ...base, commands: { rank: o } }, { ...ctx, command: "ping" }), src);
+});
+
+test("embeds : validation du formulaire", async () => {
+  const { parseEmbedsForm } = await import("../src/web/embedsForm");
+  const cfg = parseEmbedsForm(
+    {
+      global: { accentOn: "on", accent: "#112233", successOn: "", success: "#00ff00", footer: " pied ", footerIcon: "javascript:alert(1)" },
+      commands: {
+        rank: { enabled: "on", colorOn: "on", color: "#abcdef", title: "T", image: "{user.avatar}" },
+        ping: { title: "" },
+        inconnue: { enabled: "on", title: "X" },
+      },
+    },
+    ["rank", "ping"],
+  );
+  assert.equal(cfg.global.accent, 0x112233);
+  assert.equal(cfg.global.success, null);
+  assert.equal(cfg.global.footer, "pied");
+  assert.equal(cfg.global.footerIcon, "");
+  assert.deepEqual(Object.keys(cfg.commands), ["rank"]);
+  assert.equal(cfg.commands.rank.color, 0xabcdef);
+  assert.equal(cfg.commands.rank.image, "{user.avatar}");
+});
+
+test("niveaux : salons et roles avec ou sans gain d'XP", async () => {
+  const { xpAllowed } = await import("../src/modules/levels/config");
+  const none = { excludedChannels: [], channelsMode: "exclude" as const, excludedRoles: [], rolesMode: "exclude" as const };
+  assert.equal(xpAllowed(["c1"], [], none), true);
+  assert.equal(xpAllowed(["c1"], [], { ...none, excludedChannels: ["c1"] }), false);
+  assert.equal(xpAllowed(["c2"], [], { ...none, excludedChannels: ["c1"] }), true);
+  // Mode "avec" : XP seulement dans les salons listes (le salon parent d'un fil compte).
+  assert.equal(xpAllowed(["c2"], [], { ...none, excludedChannels: ["c1"], channelsMode: "include" }), false);
+  assert.equal(xpAllowed(["fil", "c1"], [], { ...none, excludedChannels: ["c1"], channelsMode: "include" }), true);
+  assert.equal(xpAllowed(["c1"], ["r1"], { ...none, excludedRoles: ["r1"] }), false);
+  assert.equal(xpAllowed(["c1"], ["r2"], { ...none, excludedRoles: ["r1"], rolesMode: "include" }), false);
+  assert.equal(xpAllowed(["c1"], ["r1"], { ...none, excludedRoles: ["r1"], rolesMode: "include" }), true);
+});
+
+test("schema : mode avec / sans des listes de salons", async () => {
+  const { parseFields } = await import("../src/web/schema");
+  const opts = { channels: [{ id: "111111111111111111", name: "a" }], categories: [], voices: [], roles: [] };
+  const fields = [{ key: "excludedChannels", type: "channels" as const, label: "Salons {mode} XP", modeKey: "channelsMode" }];
+  assert.deepEqual(parseFields(fields, { excludedChannels: ["111111111111111111"], channelsMode: "include" }, opts), { excludedChannels: ["111111111111111111"], channelsMode: "include" });
+  assert.deepEqual(parseFields(fields, { channelsMode: "n'importe quoi" }, opts), { excludedChannels: [], channelsMode: "exclude" });
+});

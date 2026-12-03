@@ -112,6 +112,7 @@ function navGroups(guildId: string): { title: string; items: NavItem[] }[] {
     items: [
       { id: "appeals-list", name: "Appels reçus", href: `/dashboard/${guildId}/appeals`, icon: "i-inbox", disabled: enabled.appeals === false, toggle: false },
       { id: "messages", name: "Textes du bot", href: `/dashboard/${guildId}/messages`, icon: "i-pen", disabled: false, toggle: false },
+      { id: "embeds", name: "Embeds", href: `/dashboard/${guildId}/embeds`, icon: "i-palette", disabled: false, toggle: false },
       { id: "whitelabel", name: "White-label", href: `/dashboard/${guildId}/whitelabel`, icon: "i-id", disabled: false, toggle: false },
     ],
   });
@@ -251,6 +252,8 @@ export function createApp(client: Client): express.Express {
     res.locals.saved = req.query.saved === "1";
     res.locals.navGroups = navGroups(guild.id);
     res.locals.setupModules = [...SETUP_MODULES];
+    // Couleurs des roles pour les pastilles du selecteur (picker.js).
+    res.locals.roleColors = Object.fromEntries(guild.roles.cache.map((r) => [r.id, r.color]));
     // Selecteur de serveur de la barre du haut : serveurs geres ou Nocturne est present.
     res.locals.userGuilds = (req.session!.guilds ?? [])
       .filter((sg) => client.guilds.cache.has(sg.id))

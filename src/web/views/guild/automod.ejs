@@ -100,7 +100,6 @@
     <select id="am-roles" name="ignoredRoles" multiple>
       <% roles.forEach(r => { %><option value="<%= r.id %>" <%= am.ignoredRoles.includes(r.id) ? "selected" : "" %>>@<%= r.name %></option><% }) %>
     </select>
-    <p class="hint">Ctrl + clic pour en sélectionner plusieurs.</p>
   </div>
 
   <div class="form-actions"><button class="btn" type="submit">Enregistrer</button></div>

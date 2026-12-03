@@ -10,6 +10,8 @@
   <meta property="og:image" content="/public/img/nocturne-256.png" />
   <link rel="icon" href="/public/img/nocturne-64.png" />
   <link rel="stylesheet" href="/public/v/<%= typeof assetVersion !== 'undefined' ? assetVersion : '3' %>/css/nocturne.css" />
+  <% if (typeof roleColors !== "undefined") { %><script>window.NOCTURNE_ROLE_COLORS = <%- JSON.stringify(roleColors) %>;</script><% } %>
+  <script defer src="/public/v/<%= typeof assetVersion !== 'undefined' ? assetVersion : '3' %>/js/picker.js"></script>
 </head>
 <body>
 <%- include("icons") %>

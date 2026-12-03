@@ -8,8 +8,12 @@ export interface LevelsConfig {
   voiceXpPerMinute: number;
   /** Pas d'XP vocale si le membre est muet, sourd ou seul dans le salon (anti-AFK). */
   voiceAntiAfk: boolean;
+  /** Liste de salons ; "exclude" : pas d'XP dans ces salons, "include" : XP seulement dans ces salons. */
   excludedChannels: string[];
+  channelsMode: "include" | "exclude";
+  /** Liste de roles ; "exclude" : ces roles ne gagnent pas d'XP, "include" : seuls ces roles en gagnent. */
   excludedRoles: string[];
+  rolesMode: "include" | "exclude";
   multipliers: { roleId: string | null; multiplier: number }[];
   formula: LevelFormula;
   rewards: { level: number; roleId: string | null }[];
@@ -27,7 +31,9 @@ registerModuleDefaults("levels", {
   voiceXpPerMinute: 8,
   voiceAntiAfk: true,
   excludedChannels: [],
+  channelsMode: "exclude",
   excludedRoles: [],
+  rolesMode: "exclude",
   multipliers: [],
   formula: { a: 5, b: 50, c: 100 },
   rewards: [],
@@ -39,3 +45,20 @@ registerModuleDefaults("levels", {
 
 export const levelsConfig = (guildId: string) => moduleConfig<LevelsConfig>(guildId, "levels");
 export const levelsFormula = (guildId: string): LevelFormula => levelsConfig(guildId).formula;
+
+/**
+ * Le membre gagne-t-il de l'XP ici ? `channelIds` : salon (et salon parent pour un fil).
+ * Une liste vide ne restreint rien, quel que soit le mode.
+ */
+export function xpAllowed(channelIds: (string | null | undefined)[], roleIds: string[], cfg: Pick<LevelsConfig, "excludedChannels" | "channelsMode" | "excludedRoles" | "rolesMode">): boolean {
+  const channels = channelIds.filter((id): id is string => !!id);
+  if (cfg.excludedChannels.length) {
+    const listed = channels.some((id) => cfg.excludedChannels.includes(id));
+    if ((cfg.channelsMode ?? "exclude") === "exclude" ? listed : !listed) return false;
+  }
+  if (cfg.excludedRoles.length) {
+    const has = roleIds.some((id) => cfg.excludedRoles.includes(id));
+    if ((cfg.rolesMode ?? "exclude") === "exclude" ? has : !has) return false;
+  }
+  return true;
+}

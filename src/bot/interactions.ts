@@ -3,6 +3,7 @@ import { isModuleEnabled } from "../core/guildConfig";
 import { logger } from "../core/logger";
 import { t } from "../i18n";
 import { errorEmbed } from "./embeds";
+import { trackInteraction } from "./embedStyle";
 import { commands, components } from "./registry";
 import { contextFor } from "./context";
 
@@ -19,6 +20,7 @@ async function replyError(interaction: Repliable, message: string): Promise<void
 
 /** Distribue commandes slash, boutons, menus et formulaires vers leur module. */
 export async function handleInteraction(interaction: Interaction): Promise<void> {
+  trackInteraction(interaction);
   if (!interaction.isChatInputCommand() && !interaction.isMessageComponent() && !interaction.isModalSubmit()) return;
   if (!interaction.inGuild() && !interaction.isChatInputCommand()) {
     // Composants cliques en MP (ex : note d'un ticket) : seuls les gestionnaires allowDM les recoivent.

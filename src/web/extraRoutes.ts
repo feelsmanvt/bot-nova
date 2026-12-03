@@ -12,6 +12,7 @@ import { getTranscript } from "../modules/tickets";
 import { deleteWhitelabel, saveWhitelabel, updateWhitelabelProfile, whitelabelInfo } from "../modules/whitelabel";
 import { requireLogin } from "./auth";
 import { CUSTOM_PAGES, moduleIcon } from "./moduleIcons";
+import { parseEmbedsForm } from "./embedsForm";
 import { displayValue, parseFields, type GuildOptions } from "./schema";
 
 /** Salons, categories, vocaux et roles du serveur pour les formulaires generes. */
@@ -107,6 +108,29 @@ export function registerExtraRoutes(app: express.Express, guildRouter: express.R
     }
     replaceGuildConfigSection(guild.id, "messages", next);
     res.redirect(`/dashboard/${guild.id}/messages?saved=1${req.body.q ? `&q=${encodeURIComponent(String(req.body.q))}` : ""}`);
+  });
+
+  // ---- Embeds : style global et personnalisation par commande ----
+  const commandCatalog = () =>
+    modules
+      .flatMap((m) => m.commands.map((c) => ({ name: c.data.name, description: c.data.toJSON().description ?? "", module: m.name ?? m.id, moduleId: m.id })))
+      .sort((a, b) => a.module.localeCompare(b.module, "fr") || a.name.localeCompare(b.name));
+  guildRouter.get("/embeds", (req, res) => {
+    const guild = guildOf(res);
+    res.render("guild/embeds", {
+      title: "Embeds",
+      active: "embeds",
+      catalog: commandCatalog(),
+      embeds: getGuildConfig(guild.id).embeds,
+      botName: guild.client.user.username,
+      botAvatar: guild.client.user.displayAvatarURL({ size: 64 }),
+      serverIcon: guild.iconURL({ size: 128 }) ?? "",
+    });
+  });
+  guildRouter.post("/embeds", (req, res) => {
+    const guild = guildOf(res);
+    replaceGuildConfigSection(guild.id, "embeds", parseEmbedsForm(req.body as Record<string, unknown>, commandCatalog().map((c) => c.name)));
+    res.redirect(`/dashboard/${guild.id}/embeds?saved=1`);
   });
 
   // ---- White-label ----

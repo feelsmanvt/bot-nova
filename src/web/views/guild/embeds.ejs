@@ -1,0 +1,178 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<%
+  const g = embeds.global;
+  const hex = (n) => "#" + (typeof n === "number" ? n : 0xc8ccd4).toString(16).padStart(6, "0");
+  const empty = { enabled: false, color: null, title: "", description: "", footer: "", footerIcon: "", author: "", authorIcon: "", thumbnail: "", image: "", timestamp: false };
+  const byModule = {};
+  catalog.forEach((c) => { (byModule[c.module] = byModule[c.module] || []).push(c); });
+  const customCount = Object.values(embeds.commands).filter((o) => o.enabled).length;
+%>
+<div class="head">
+  <div class="row" style="gap: 14px; align-items: flex-start;">
+    <span class="ico"><svg class="i"><use href="#i-palette"/></svg></span>
+    <div>
+      <h1>Embeds</h1>
+      <p class="sub">Apparence des messages de Nocturne : un style commun à tous les embeds, puis un embed personnalisé pour chaque commande. Les textes eux-mêmes se modifient dans « Textes du bot ».</p>
+    </div>
+  </div>
+</div>
+
+<div class="card vars-card">
+  <h2><svg class="i"><use href="#i-bulb"/></svg>Variables</h2>
+  <p class="hint">
+    <code>{title}</code> et <code>{description}</code> reprennent le texte d'origine de la commande ·
+    <code>{user}</code> mentionne le membre · <code>{user.name}</code> · <code>{user.avatar}</code> ·
+    <code>{server}</code> · <code>{server.icon}</code> · <code>{command}</code>.
+    Les images doivent être en <code>https://</code> ou utiliser <code>{user.avatar}</code> / <code>{server.icon}</code>.
+  </p>
+</div>
+
+<form method="post" action="/dashboard/<%= guild.id %>/embeds" id="embeds-form">
+  <input type="hidden" name="_csrf" value="<%= csrf %>" />
+
+  <div class="card">
+    <h2><svg class="i"><use href="#i-globe"/></svg>Style global</h2>
+    <p class="hint">Appliqué à tous les embeds envoyés sur ce serveur. Seules les couleurs par défaut de Nocturne sont remplacées : les couleurs de statut (suggestion acceptée, giveaway…) restent.</p>
+    <div class="embed-editor global-editor" data-sample-title="Exemple" data-sample-description="Voici à quoi ressemble un message de Nocturne." data-global="1">
+      <div class="embed-fields">
+        <div class="grid-3">
+          <div>
+            <label class="inline"><input type="checkbox" name="global[accentOn]" data-role="colorOn" <%= g.accent !== null ? "checked" : "" %> /> Couleur principale</label>
+            <input type="color" name="global[accent]" data-role="color" value="<%= hex(g.accent) %>" aria-label="Couleur principale" />
+          </div>
+          <div>
+            <label class="inline"><input type="checkbox" name="global[successOn]" <%= g.success !== null ? "checked" : "" %> /> Couleur succès</label>
+            <input type="color" name="global[success]" value="<%= hex(g.success ?? 0x4aa66f) %>" aria-label="Couleur succès" />
+          </div>
+          <div>
+            <label class="inline"><input type="checkbox" name="global[errorOn]" <%= g.error !== null ? "checked" : "" %> /> Couleur erreur</label>
+            <input type="color" name="global[error]" value="<%= hex(g.error ?? 0xd9534f) %>" aria-label="Couleur erreur" />
+          </div>
+        </div>
+        <div class="grid-2">
+          <div>
+            <label for="g-author">Auteur (si l'embed n'en a pas)</label>
+            <input id="g-author" type="text" name="global[author]" data-role="author" maxlength="256" value="<%= g.author %>" placeholder="ex : {server}" />
+          </div>
+          <div>
+            <label for="g-authorIcon">Icône de l'auteur</label>
+            <input id="g-authorIcon" type="text" name="global[authorIcon]" data-role="authorIcon" value="<%= g.authorIcon %>" placeholder="{server.icon}" />
+          </div>
+          <div>
+            <label for="g-footer">Pied de page (si l'embed n'en a pas)</label>
+            <input id="g-footer" type="text" name="global[footer]" data-role="footer" maxlength="2048" value="<%= g.footer %>" placeholder="ex : {server} · Nocturne" />
+          </div>
+          <div>
+            <label for="g-footerIcon">Icône du pied</label>
+            <input id="g-footerIcon" type="text" name="global[footerIcon]" data-role="footerIcon" value="<%= g.footerIcon %>" placeholder="{server.icon}" />
+          </div>
+        </div>
+        <label class="inline"><input type="checkbox" name="global[timestamp]" data-role="timestamp" <%= g.timestamp ? "checked" : "" %> /> Afficher l'heure sur tous les embeds</label>
+      </div>
+      <div class="embed-preview" aria-label="Aperçu"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><svg class="i"><use href="#i-terminal"/></svg>Par commande <span class="badge <%= customCount ? 'on' : '' %>"><%= customCount %> personnalisée(s)</span></h2>
+    <p class="hint">Ouvre une commande pour lui donner son propre embed. Il s'applique à sa réponse et aux boutons de son message.</p>
+    <label class="top-search embed-search"><svg class="i"><use href="#i-search"/></svg><input type="search" id="cmd-filter" placeholder="Filtrer les commandes (ex : rank, ticket)…" /></label>
+    <% Object.keys(byModule).forEach((mod) => { %>
+      <div class="cmd-group" data-group>
+        <h3><%= mod %></h3>
+        <% byModule[mod].forEach((c) => { const o = embeds.commands[c.name] || empty; %>
+          <details class="embed-cmd" data-name="<%= c.name %> <%= c.description.toLowerCase() %>">
+            <summary>
+              <code>/<%= c.name %></code><span class="muted"><%= c.description %></span>
+              <% if (o.enabled) { %><span class="badge on">personnalisé</span><% } %>
+            </summary>
+            <%- include("../partials/embedEditor", { p: "commands[" + c.name + "]", o, sample: { title: "/" + c.name, description: c.description || "Réponse de la commande" } }) %>
+          </details>
+        <% }) %>
+      </div>
+    <% }) %>
+  </div>
+
+  <div class="form-actions sticky-actions"><button class="btn" type="submit"><svg class="i"><use href="#i-save"/></svg>Enregistrer</button></div>
+</form>
+
+<script>
+  (function () {
+    var BOT = { name: <%- JSON.stringify(botName) %>, avatar: <%- JSON.stringify(botAvatar) %> };
+    var SAMPLE = { user: "@" + <%- JSON.stringify(user ? user.username : "membre") %>, userName: <%- JSON.stringify(user ? user.username : "membre") %>, userAvatar: BOT.avatar, server: <%- JSON.stringify(guild.name) %>, serverIcon: <%- JSON.stringify(serverIcon) %> || BOT.avatar };
+    var globalEditor = document.querySelector(".global-editor");
+
+    function val(root, role) { var el = root.querySelector('[data-role="' + role + '"]'); return el ? (el.type === "checkbox" ? el.checked : el.value) : ""; }
+    function fill(text, original) {
+      return String(text || "")
+        .replace(/\{title\}/g, original.title).replace(/\{description\}/g, original.description)
+        .replace(/\{user\}/g, SAMPLE.user).replace(/\{user\.name\}/g, SAMPLE.userName)
+        .replace(/\{server\}/g, SAMPLE.server).replace(/\{command\}/g, original.title);
+    }
+    function img(text) {
+      var v = String(text || "").trim().replace("{user.avatar}", SAMPLE.userAvatar).replace("{server.icon}", SAMPLE.serverIcon);
+      return /^https:\/\//.test(v) ? v : "";
+    }
+    function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+
+    function render(root) {
+      var original = { title: root.dataset.sampleTitle, description: root.dataset.sampleDescription };
+      var isGlobal = !!root.dataset.global;
+      var on = isGlobal || val(root, "enabled");
+      var g = globalEditor;
+      var color = isGlobal ? (val(g, "colorOn") ? val(g, "color") : "#c8ccd4") : (on && val(root, "colorOn") ? val(root, "color") : (val(g, "colorOn") ? val(g, "color") : "#c8ccd4"));
+      var title = on && !isGlobal && val(root, "title") ? fill(val(root, "title"), original) : original.title;
+      var desc = on && !isGlobal && val(root, "description") ? fill(val(root, "description"), original) : original.description;
+      var author = on && val(root, "author") ? fill(val(root, "author"), original) : fill(val(g, "author"), original);
+      var authorIcon = on && val(root, "author") ? img(val(root, "authorIcon")) : img(val(g, "authorIcon"));
+      var footer = on && val(root, "footer") ? fill(val(root, "footer"), original) : fill(val(g, "footer"), original);
+      var footerIcon = on && val(root, "footer") ? img(val(root, "footerIcon")) : img(val(g, "footerIcon"));
+      var stamp = (on && val(root, "timestamp")) || val(g, "timestamp");
+      var thumb = on && !isGlobal ? img(val(root, "thumbnail")) : "";
+      var image = on && !isGlobal ? img(val(root, "image")) : "";
+
+      var box = root.querySelector(".embed-preview");
+      box.textContent = "";
+      var msg = el("div", "dc-msg");
+      var av = el("img", "dc-avatar"); av.src = BOT.avatar; av.alt = "";
+      var body = el("div", "dc-body");
+      var head = el("div", "dc-head"); head.appendChild(el("strong", "", BOT.name)); head.appendChild(el("span", "dc-app", "APP"));
+      body.appendChild(head);
+      var em = el("div", "dc-embed"); em.style.borderLeftColor = color;
+      var main = el("div", "dc-main");
+      if (author) { var a = el("div", "dc-author"); if (authorIcon) { var ai = el("img"); ai.src = authorIcon; ai.alt = ""; a.appendChild(ai); } a.appendChild(el("span", "", author)); main.appendChild(a); }
+      if (title) main.appendChild(el("div", "dc-title", title));
+      if (desc) main.appendChild(el("div", "dc-desc", desc));
+      if (image) { var im = el("img", "dc-image"); im.src = image; im.alt = ""; main.appendChild(im); }
+      if (footer || stamp) { var f = el("div", "dc-footer"); if (footerIcon) { var fi = el("img"); fi.src = footerIcon; fi.alt = ""; f.appendChild(fi); } f.appendChild(el("span", "", [footer, stamp ? "Aujourd'hui à 21:00" : ""].filter(Boolean).join(" • "))); main.appendChild(f); }
+      em.appendChild(main);
+      if (thumb) { var th = el("img", "dc-thumb"); th.src = thumb; th.alt = ""; em.appendChild(th); }
+      body.appendChild(em);
+      msg.appendChild(av); msg.appendChild(body);
+      box.appendChild(msg);
+    }
+
+    function renderAll() { document.querySelectorAll(".embed-editor").forEach(render); }
+    document.getElementById("embeds-form").addEventListener("input", function (e) {
+      var root = e.target.closest(".embed-editor");
+      if (root === globalEditor) renderAll(); else if (root) render(root);
+    });
+    document.getElementById("embeds-form").addEventListener("change", function (e) {
+      var root = e.target.closest(".embed-editor");
+      if (root === globalEditor) renderAll(); else if (root) render(root);
+    });
+    renderAll();
+
+    var filter = document.getElementById("cmd-filter");
+    filter.addEventListener("input", function () {
+      var q = filter.value.trim().toLowerCase();
+      document.querySelectorAll("[data-group]").forEach(function (grp) {
+        var shown = 0;
+        grp.querySelectorAll(".embed-cmd").forEach(function (d) { var ok = !q || d.dataset.name.indexOf(q) !== -1; d.hidden = !ok; if (ok) shown++; });
+        grp.hidden = shown === 0;
+      });
+    });
+  })();
+</script>
+<%- include("../partials/sidebar-end") %>

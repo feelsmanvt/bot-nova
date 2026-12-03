@@ -10,7 +10,7 @@ import { embed, errorEmbed, successEmbed } from "../../bot/embeds";
 import type { BotModule } from "../../bot/registry";
 import { defineEvent, type Command } from "../../bot/types";
 import { progressQuest } from "../quests/service";
-import { levelsConfig, type LevelsConfig } from "./config";
+import { levelsConfig, xpAllowed, type LevelsConfig } from "./config";
 import { addXp, getLevel, leaderboard, levelFromXp, prestigeReset, rankOf, totalXpForLevel } from "./service";
 
 registerStrings({
@@ -64,8 +64,8 @@ export function rewardRolesFor(level: number, rewards: LevelsConfig["rewards"], 
   return reached.length ? [reached[reached.length - 1].roleId!] : [];
 }
 
-function excluded(member: GuildMember, channelId: string, cfg: LevelsConfig): boolean {
-  return cfg.excludedChannels.includes(channelId) || member.roles.cache.some((r) => cfg.excludedRoles.includes(r.id));
+function excluded(member: GuildMember, channelIds: (string | null | undefined)[], cfg: LevelsConfig): boolean {
+  return !xpAllowed(channelIds, [...member.roles.cache.keys()], cfg);
 }
 
 async function applyRewards(member: GuildMember, level: number, cfg: LevelsConfig): Promise<void> {
@@ -103,7 +103,7 @@ async function onMessage(message: Message): Promise<void> {
   if (!message.inGuild() || message.author.bot || !message.member || !isModuleEnabled(message.guildId, "levels")) return;
   const cfg = levelsConfig(message.guildId);
   progressQuest(message.guild, message.author.id, "messages", 1);
-  if (excluded(message.member, message.channelId, cfg) || (message.channel.isThread() && message.channel.parentId && cfg.excludedChannels.includes(message.channel.parentId))) return;
+  if (excluded(message.member, [message.channelId, message.channel.isThread() ? message.channel.parentId : null], cfg)) return;
   const now = Date.now();
   const row = getLevel(message.guildId, message.author.id);
   if (now - row.lastXpAt < cfg.cooldownSeconds * 1000) {
@@ -140,7 +140,7 @@ async function voiceTick(client: Client): Promise<void> {
         humans,
         cfg.voiceAntiAfk,
       );
-      if (!eligible || excluded(member, state.channel.id, cfg)) continue;
+      if (!eligible || excluded(member, [state.channel.id], cfg)) continue;
       progressQuest(guild, member.id, "voice", 1);
       const amount = Math.round(cfg.voiceXpPerMinute * multiplierFor([...member.roles.cache.keys()], cfg.multipliers));
       await grantXp(member, amount, null, { voiceMinutes: 1 }).catch((e) => logger.warn("XP vocale :", e.message));
@@ -267,8 +267,8 @@ export const levelsModule: BotModule = {
       { key: "cooldownSeconds", type: "number", label: "Délai entre deux gains d'XP (secondes)", min: 0, max: 3600 },
       { key: "voiceXpPerMinute", type: "number", label: "XP par minute en vocal (0 = désactivé)", min: 0, max: 1000 },
       { key: "voiceAntiAfk", type: "bool", label: "Anti-AFK : pas d'XP vocale si muet, sourd ou seul" },
-      { key: "excludedChannels", type: "channels", label: "Salons sans XP" },
-      { key: "excludedRoles", type: "roles", label: "Rôles sans XP" },
+      { key: "excludedChannels", type: "channels", label: "Salons {mode} gain d'XP", modeKey: "channelsMode", hint: "⇄ pour choisir : sans XP dans ces salons, ou XP uniquement dans ces salons. Liste vide = tous les salons." },
+      { key: "excludedRoles", type: "roles", label: "Rôles {mode} gain d'XP", modeKey: "rolesMode", hint: "⇄ pour choisir : ces rôles ne gagnent pas d'XP, ou seuls ces rôles en gagnent. Liste vide = tout le monde." },
       {
         key: "multipliers",
         type: "list",
