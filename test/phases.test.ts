@@ -577,3 +577,27 @@ test("auto-reactions : emojis, mots-cles et regles", async () => {
   assert.equal(rules[0].includeBots, false);
   assert.deepEqual(moduleConfig(G, "autoreact"), { rules: [] });
 });
+
+test("/nouveautes : journal, pages et commandes existantes", async () => {
+  const { CHANGELOG, changelogPage, formatChangelogDate } = await import("../src/core/changelog");
+  const { commandMention, newsPayload } = await import("../src/modules/core/newsCommand");
+  assert.ok(CHANGELOG.length > 0);
+  // Le plus recent en premier, dates valides, et chaque commande annoncee existe vraiment.
+  for (let i = 0; i < CHANGELOG.length; i++) {
+    assert.match(CHANGELOG[i].date, /^\d{4}-\d{2}-\d{2}$/);
+    if (i > 0) assert.ok(CHANGELOG[i - 1].date >= CHANGELOG[i].date);
+    for (const name of CHANGELOG[i].commands ?? []) assert.ok(commands.has(name), `/${name} absente du registre`);
+  }
+  assert.ok(commands.has("nouveautes"));
+  assert.equal(changelogPage(-3), 0);
+  assert.equal(changelogPage("abc"), 0);
+  assert.equal(changelogPage(999), CHANGELOG.length - 1);
+  assert.equal(formatChangelogDate("2026-12-04"), "4 décembre 2026");
+  assert.equal(commandMention("embed", new Map([["embed", "123"]])), "</embed:123>");
+  assert.equal(commandMention("embed", new Map()), "`/embed`");
+  const first = newsPayload(0, "42", new Map()).components[0].toJSON() as { components: { custom_id: string; disabled?: boolean }[] };
+  assert.equal(first.components[0].disabled, true);
+  assert.equal(first.components[1].custom_id, "news:42:1");
+  const last = newsPayload(CHANGELOG.length - 1, "42", new Map()).components[0].toJSON() as { components: { disabled?: boolean }[] };
+  assert.equal(last.components[1].disabled, true);
+});
