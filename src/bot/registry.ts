@@ -21,6 +21,7 @@ import { analyticsModule } from "../modules/analytics";
 import { pollsModule } from "../modules/polls";
 import { triviaModule } from "../modules/trivia";
 import { customCommandsModule } from "../modules/customcommands";
+import { autoReactModule } from "../modules/autoreact";
 import { scheduledModule } from "../modules/scheduled";
 import { economyModule } from "../modules/economy";
 import { gamesModule } from "../modules/games";
@@ -47,7 +48,7 @@ export interface BotModule {
 export const MODULE_GROUPS: { title: string; ids: string[] }[] = [
   { title: "Modération & sécurité", ids: ["moderation", "logs", "automod", "antiraid", "antinuke", "verification", "backups", "appeals"] },
   { title: "Rôles & accueil", ids: ["roles", "welcome", "invites", "suggestions", "tickets", "applications"] },
-  { title: "Communauté", ids: ["levels", "bump", "giveaways", "quests", "polls", "trivia", "customcommands", "scheduled", "analytics"] },
+  { title: "Communauté", ids: ["levels", "bump", "giveaways", "quests", "polls", "trivia", "customcommands", "autoreact", "scheduled", "analytics"] },
   { title: "Économie & jeux", ids: ["economy", "games"] },
 ];
 
@@ -75,6 +76,7 @@ export const modules: BotModule[] = [
   pollsModule,
   triviaModule,
   customCommandsModule,
+  autoReactModule,
   scheduledModule,
   analyticsModule,
   economyModule,
