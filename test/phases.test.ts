@@ -601,3 +601,11 @@ test("/nouveautes : journal, pages et commandes existantes", async () => {
   const last = newsPayload(CHANGELOG.length - 1, "42", new Map()).components[0].toJSON() as { components: { disabled?: boolean }[] };
   assert.equal(last.components[1].disabled, true);
 });
+
+test("deploiement : toutes les commandes sont disponibles sur les serveurs", async () => {
+  const { commandBodies } = await import("../src/bot/deployCommands");
+  for (const body of commandBodies()) {
+    assert.deepEqual(body.integration_types, [0], `/${body.name}`);
+    assert.deepEqual(body.contexts, [0], `/${body.name}`);
+  }
+});
