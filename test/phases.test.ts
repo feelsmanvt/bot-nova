@@ -45,8 +45,8 @@ const card = (rank: string): Card => ({ rank, suit: "♠" });
 
 // ---- Infrastructure ----
 
-test("registre : 26 modules, commandes uniques, textes complets dans les 3 langues", () => {
-  assert.equal(modules.length, 26);
+test("registre : 27 modules, commandes uniques, textes complets dans les 3 langues", () => {
+  assert.equal(modules.length, 27);
   assert.ok(commands.size >= 50 && commands.size <= 100, `${commands.size} commandes (limite Discord : 100)`);
   const fr = Object.keys(LOCALES.fr).sort();
   for (const lang of ["en", "es"]) assert.deepEqual(Object.keys(LOCALES[lang]).sort(), fr, `cles manquantes en ${lang}`);
@@ -118,7 +118,7 @@ test("formulaires generes : types simples, groupes et listes", () => {
 test("toutes les pages de reglages generees se rendent", async () => {
   const views = path.join(__dirname, "..", "src", "web", "views");
   const withSettings = modules.filter((m) => m.settings);
-  assert.equal(withSettings.length, 14);
+  assert.equal(withSettings.length, 15);
   for (const mod of withSettings) {
     const html = await ejs.renderFile(path.join(views, "guild", "module.ejs"), {
       user: null,
@@ -534,4 +534,46 @@ test("panneaux de roles : emojis et validation", async () => {
   assert.equal(kept.id, p.id);
   assert.equal(kept.messageId, "m1");
   assert.equal(parsePanel({ type: "buttons", channelId: "", items: [] }, opts, { ...p, messageId: "m1" }).messageId, null);
+});
+
+test("auto-reactions : emojis, mots-cles et regles", async () => {
+  const { foldText, matchesKeywords, parseEmojiList, parseKeywords, reactionsFor, ruleMatches } = await import("../src/modules/autoreact");
+  const known = { byName: new Map([["joobi", { id: "123456789012345678", animated: false }], ["dance", { id: "223456789012345678", animated: true }]]), ids: new Set(["123456789012345678", "223456789012345678"]) };
+  assert.deepEqual(parseEmojiList("🔥 ❤️ :joobi: <a:dance:223456789012345678> <:x:999999999999999999> salut 🔥 :inconnu:", known), ["🔥", "❤️", "<:joobi:123456789012345678>", "<a:dance:223456789012345678>"]);
+  assert.equal(parseEmojiList("😀 😁 😂 🤣 😃 😄 😅 😆 😉 😊 😋", known).length, 10);
+  assert.equal(foldText("Été À"), "ete a");
+  assert.deepEqual(parseKeywords("Bonjour, salut,, Bonne Nuit"), ["bonjour", "salut", "bonne nuit"]);
+  assert.ok(matchesKeywords("SALUT tout le monde", ["salut"]));
+  assert.ok(matchesKeywords("bonne nuit !", ["bonne nuit"]));
+  assert.ok(matchesKeywords("Bon été", ["ete"]));
+  assert.ok(!matchesKeywords("salutations", ["salut"]));
+
+  const base = { emojis: "👋", channels: [], trigger: "all" as const, keywords: "", roles: [], includeBots: false };
+  const msg = { content: "hello https://x.fr", channelIds: ["c1"], roleIds: ["r1"], isBot: false, hasAttachment: false };
+  assert.ok(ruleMatches(base, msg));
+  assert.ok(!ruleMatches(base, { ...msg, isBot: true }));
+  assert.ok(ruleMatches({ ...base, includeBots: true }, { ...msg, isBot: true }));
+  assert.ok(ruleMatches({ ...base, channels: ["c1"] }, msg));
+  assert.ok(!ruleMatches({ ...base, channels: ["c2"] }, msg));
+  assert.ok(ruleMatches({ ...base, channels: ["parent"] }, { ...msg, channelIds: ["thread", "parent"] }));
+  assert.ok(!ruleMatches({ ...base, channels: ["c1"], channelsMode: "exclude" }, msg));
+  assert.ok(!ruleMatches({ ...base, roles: ["r2"] }, msg));
+  assert.ok(!ruleMatches({ ...base, roles: ["r1"], rolesMode: "exclude" }, msg));
+  assert.ok(ruleMatches({ ...base, trigger: "links" }, msg));
+  assert.ok(!ruleMatches({ ...base, trigger: "attachments" }, msg));
+  assert.ok(ruleMatches({ ...base, trigger: "attachments" }, { ...msg, hasAttachment: true }));
+  assert.ok(!ruleMatches({ ...base, trigger: "keywords", keywords: "" }, msg));
+  assert.ok(ruleMatches({ ...base, trigger: "keywords", keywords: "bonjour, hello" }, msg));
+  assert.deepEqual(reactionsFor([base, { ...base, emojis: "👋 🔥" }, { ...base, emojis: "❌", channels: ["c9"] }], msg, known), ["👋", "🔥"]);
+
+  // Le formulaire du panel garde les regles et supprime une ligne sans emoji.
+  const mod = modules.find((m) => m.id === "autoreact")!;
+  const parsed = parseFields(mod.settings!.fields, { rules: [{ emojis: "🔥", trigger: "keywords", keywords: "gg", channels: ["111111111111111111"], channelsMode: "exclude" }, { emojis: "", trigger: "all" }] }, OPTS);
+  const rules = parsed.rules as { emojis: string; trigger: string; channels: string[]; channelsMode: string; includeBots: boolean }[];
+  assert.equal(rules.length, 1);
+  assert.equal(rules[0].trigger, "keywords");
+  assert.deepEqual(rules[0].channels, ["111111111111111111"]);
+  assert.equal(rules[0].channelsMode, "exclude");
+  assert.equal(rules[0].includeBots, false);
+  assert.deepEqual(moduleConfig(G, "autoreact"), { rules: [] });
 });

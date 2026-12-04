@@ -69,6 +69,7 @@ export const MODULE_COLORS: Record<string, string> = {
   polls: "#818cf8",
   trivia: "#f9a8d4",
   customcommands: "#60a5fa",
+  autoreact: "#fb923c",
   scheduled: "#fb7185",
   analytics: "#2dd4bf",
   economy: "#facc15",

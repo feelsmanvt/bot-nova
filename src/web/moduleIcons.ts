@@ -21,6 +21,7 @@ export const MODULE_ICONS: Record<string, string> = {
   polls: "i-chart",
   trivia: "i-brain",
   customcommands: "i-terminal",
+  autoreact: "i-smile",
   scheduled: "i-clock",
   analytics: "i-activity",
   economy: "i-moon",
