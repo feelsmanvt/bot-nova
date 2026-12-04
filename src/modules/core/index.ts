@@ -11,6 +11,7 @@ import type { BotModule } from "../../bot/registry";
 import { commands } from "../../bot/registry";
 import { defineEvent, type Command } from "../../bot/types";
 import { embedCommand, embedModal } from "./embedCommand";
+import { newsButtons, newsCommand } from "./newsCommand";
 
 const ping: Command = {
   module: "core",
@@ -76,8 +77,8 @@ const dashboard: Command = {
 export const coreModule: BotModule = {
   id: "core",
   toggleable: false,
-  commands: [ping, aide, langue, dashboard, embedCommand],
-  components: [embedModal],
+  commands: [ping, aide, langue, dashboard, embedCommand, newsCommand],
+  components: [embedModal, newsButtons],
   events: [
     defineEvent({
       event: "clientReady",
