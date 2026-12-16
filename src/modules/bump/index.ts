@@ -1,4 +1,5 @@
 import { PermissionFlagsBits, SlashCommandBuilder, type Message } from "discord.js";
+import { botName } from "../../bot/brand";
 import { db } from "../../db";
 import { isModuleEnabled, moduleConfig, registerModuleDefaults } from "../../core/guildConfig";
 import { cancelTasks, registerTaskHandler, scheduleTask } from "../../core/scheduler";
@@ -8,7 +9,7 @@ import { contextFor } from "../../bot/context";
 import { COLORS, embed } from "../../bot/embeds";
 import type { BotModule } from "../../bot/registry";
 import { defineEvent, type Command } from "../../bot/types";
-import { addBalance } from "../economy/service";
+import { rewardBalance } from "../economy/service";
 import { addXp } from "../levels/service";
 import { levelsFormula } from "../levels/formula";
 import { progressQuest } from "../quests/service";
@@ -45,9 +46,9 @@ registerModuleDefaults("bump", {
 } satisfies BumpConfig);
 
 registerStrings({
-  fr: { "module.bump": "Bump", "bump.top.title": "🏆 Classement des bumpeurs", "bump.top.empty": "Personne n'a encore bumpé.", "bump.top.line": "{medal} <@{user}> — **{count}** bump(s)", "bump.reward": "+{coins} pièces · +{xp} XP", "bump.blind": "Nocturne ne voit pas ce salon : il ne peut pas y détecter les bumps. Donne-lui « Voir le salon » et « Voir les anciens messages » ici." },
-  en: { "module.bump": "Bump", "bump.top.title": "🏆 Top bumpers", "bump.top.empty": "Nobody has bumped yet.", "bump.top.line": "{medal} <@{user}> — **{count}** bump(s)", "bump.reward": "+{coins} coins · +{xp} XP", "bump.blind": "Nocturne cannot see this channel, so it cannot detect bumps here. Give it \"View Channel\" and \"Read Message History\" here." },
-  es: { "module.bump": "Bump", "bump.top.title": "🏆 Clasificación de bumpers", "bump.top.empty": "Nadie ha hecho bump todavía.", "bump.top.line": "{medal} <@{user}> — **{count}** bump(s)", "bump.reward": "+{coins} monedas · +{xp} XP", "bump.blind": "Nocturne no ve este canal, así que no puede detectar los bumps aquí. Dale «Ver canal» y «Ver historial de mensajes» aquí." },
+  fr: { "module.bump": "Bump", "bump.top.title": "🏆 Classement des bumpeurs", "bump.top.empty": "Personne n'a encore bumpé.", "bump.top.line": "{medal} <@{user}> — **{count}** bump(s)", "bump.reward": "+{coins} pièces · +{xp} XP", "bump.blind": "{bot} ne voit pas ce salon : il ne peut pas y détecter les bumps. Donne-lui « Voir le salon » et « Voir les anciens messages » ici." },
+  en: { "module.bump": "Bump", "bump.top.title": "🏆 Top bumpers", "bump.top.empty": "Nobody has bumped yet.", "bump.top.line": "{medal} <@{user}> — **{count}** bump(s)", "bump.reward": "+{coins} coins · +{xp} XP", "bump.blind": "{bot} cannot see this channel, so it cannot detect bumps here. Give it \"View Channel\" and \"Read Message History\" here." },
+  es: { "module.bump": "Bump", "bump.top.title": "🏆 Clasificación de bumpers", "bump.top.empty": "Nadie ha hecho bump todavía.", "bump.top.line": "{medal} <@{user}> — **{count}** bump(s)", "bump.reward": "+{coins} monedas · +{xp} XP", "bump.blind": "{bot} no ve este canal, así que no puede detectar los bumps aquí. Dale «Ver canal» y «Ver historial de mensajes» aquí." },
 });
 
 /** Service (DISBOARD, DiscordPlace) dont ce message confirme un bump, sinon null. */
@@ -98,7 +99,7 @@ async function onMessage(message: Message): Promise<void> {
   const cfg = moduleConfig<BumpConfig>(message.guildId, "bump");
   const { t } = contextFor(message.guildId);
   const count = recordBump(message.guildId, userId);
-  if (cfg.rewardCoins) addBalance(message.guildId, userId, cfg.rewardCoins);
+  if (cfg.rewardCoins) rewardBalance(message.guildId, userId, cfg.rewardCoins, Date.now(), "tips");
   if (cfg.rewardXp) addXp(message.guildId, userId, cfg.rewardXp, levelsFormula(message.guildId));
   progressQuest(message.guild, userId, "bumps", 1);
 
@@ -170,7 +171,9 @@ export const bumpModule: BotModule = {
   },
   settings: {
     title: "Bump Disboard",
-    description: "Nocturne repère la confirmation de DISBOARD et de DiscordPlace après <code>/bump</code>, remercie le membre et rappelle 2 h plus tard (un rappel par service). Classement : <code>/bump-classement</code>.",
+    get description() {
+      return `${botName()} repère la confirmation de DISBOARD et de DiscordPlace après <code>/bump</code>, remercie le membre et rappelle 2 h plus tard (un rappel par service). Classement : <code>+bump-classement</code>.`;
+    },
     fields: [
       { key: "thanks", type: "textarea", label: "Message de remerciement", hint: "{user} = membre, {count} = ses bumps au total" },
       { key: "reminder", type: "textarea", label: "Message de rappel (2 h après le dernier bump)" },

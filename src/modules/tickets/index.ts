@@ -20,6 +20,7 @@ import {
   type TextChannel,
 } from "discord.js";
 import { config } from "../../config";
+import { isBotOwner } from "../../bot/owners";
 import { db } from "../../db";
 import { moduleConfig, registerModuleDefaults } from "../../core/guildConfig";
 import { logger } from "../../core/logger";
@@ -212,7 +213,7 @@ function staffRoles(cfg: TicketsConfig, category: TicketCategory | undefined): s
 }
 
 function isStaff(member: GuildMember, cfg: TicketsConfig, category?: TicketCategory): boolean {
-  if (member.permissions.has(PermissionFlagsBits.ManageChannels)) return true;
+  if (isBotOwner(member.id) || member.permissions.has(PermissionFlagsBits.ManageChannels)) return true;
   return staffRoles(cfg, category).some((r) => member.roles.cache.has(r));
 }
 
@@ -451,7 +452,7 @@ const ticketCommand: Command = {
     const ephemeral = { flags: MessageFlags.Ephemeral } as const;
 
     if (sub === "panneau") {
-      if (!interaction.member.permissions.has(PermissionFlagsBits.ManageGuild)) return interaction.reply({ embeds: [errorEmbed(ctx.t("tickets.error.staff"))], ...ephemeral });
+      if (!isBotOwner(interaction.user.id) && !interaction.member.permissions.has(PermissionFlagsBits.ManageGuild)) return interaction.reply({ embeds: [errorEmbed(ctx.t("tickets.error.staff"))], ...ephemeral });
       const channel = interaction.channel;
       if (!channel || !("send" in channel)) return;
       await channel.send(ticketPanel(cfg, ctx));
@@ -590,7 +591,7 @@ export const ticketsModule: BotModule = {
   events: [],
   settings: {
     title: "Tickets",
-    description: "Publie le panneau avec <code>/ticket panneau</code>. Dans un ticket : <code>/ticket ajouter</code>, <code>retirer</code>, <code>deplacer</code>, <code>priorite</code>, <code>fermer</code>.",
+    description: "Publie le panneau avec <code>+ticket panneau</code>. Dans un ticket : <code>+ticket ajouter</code>, <code>retirer</code>, <code>deplacer</code>, <code>priorite</code>, <code>fermer</code>.",
     fields: [
       { key: "panelTitle", type: "text", label: "Titre du panneau" },
       { key: "panelDescription", type: "textarea", label: "Texte du panneau" },

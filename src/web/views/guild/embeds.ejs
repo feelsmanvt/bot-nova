@@ -13,7 +13,7 @@
     <span class="ico"><svg class="i"><use href="#i-palette"/></svg></span>
     <div>
       <h1>Embeds</h1>
-      <p class="sub">Apparence des messages de Nocturne : un style commun à tous les embeds, puis un embed personnalisé pour chaque commande. Les textes eux-mêmes se modifient dans « Textes du bot ».</p>
+      <p class="sub">Apparence des messages de <%= botName %> : un style commun à tous les embeds, puis un embed personnalisé pour chaque commande. Les textes eux-mêmes se modifient dans « Textes du bot ».</p>
     </div>
   </div>
 </div>
@@ -33,8 +33,8 @@
 
   <div class="card">
     <h2><svg class="i"><use href="#i-globe"/></svg>Style global</h2>
-    <p class="hint">Appliqué à tous les embeds envoyés sur ce serveur. Seules les couleurs par défaut de Nocturne sont remplacées : les couleurs de statut (suggestion acceptée, giveaway…) restent.</p>
-    <div class="embed-editor global-editor" data-sample-title="Exemple" data-sample-description="Voici à quoi ressemble un message de Nocturne." data-global="1">
+    <p class="hint">Appliqué à tous les embeds envoyés sur ce serveur. Seules les couleurs par défaut de <%= botName %> sont remplacées : les couleurs de statut (suggestion acceptée, giveaway…) restent.</p>
+    <div class="embed-editor global-editor" data-sample-title="Exemple" data-sample-description="Voici à quoi ressemble un message de <%= botName %>." data-global="1">
       <div class="embed-fields">
         <div class="grid-3">
           <div>
@@ -61,7 +61,7 @@
           </div>
           <div>
             <label for="g-footer">Pied de page (si l'embed n'en a pas)</label>
-            <input id="g-footer" type="text" name="global[footer]" data-role="footer" maxlength="2048" value="<%= g.footer %>" placeholder="ex : {server} · Nocturne" />
+            <input id="g-footer" type="text" name="global[footer]" data-role="footer" maxlength="2048" value="<%= g.footer %>" placeholder="ex : {server} · <%= botName %>" />
           </div>
           <div>
             <label for="g-footerIcon">Icône du pied</label>
@@ -84,7 +84,7 @@
         <% byModule[mod].forEach((c) => { const o = embeds.commands[c.name] || empty; %>
           <details class="embed-cmd" data-name="<%= c.name %> <%= c.description.toLowerCase() %>">
             <summary>
-              <code>/<%= c.name %></code><span class="muted"><%= c.description %></span>
+              <code>+<%= c.name %></code><span class="muted"><%= c.description %></span>
               <% if (o.enabled) { %><span class="badge on">personnalisé</span><% } %>
             </summary>
             <%- include("../partials/embedEditor", { p: "commands[" + c.name + "]", o, sample: { title: "/" + c.name, description: c.description || "Réponse de la commande" } }) %>

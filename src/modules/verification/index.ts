@@ -25,6 +25,7 @@ import { logCard, targetOf } from "../logs/card";
 import { sendLogCard } from "../logs/send";
 import { judgeAnswer, renderCaptcha, uniqueCode, type PendingCaptcha } from "./captcha";
 import { createVerifyToken } from "./token";
+import { banAltsOf } from "./altGuard";
 
 export const KICK_TASK = "verification.kick";
 const MAX_ATTEMPTS = 3;
@@ -214,6 +215,11 @@ export const verificationModule: BotModule = {
         if (!message.inGuild() || message.author.bot) return;
         await onChatAnswer(message);
       },
+    }),
+    defineEvent({
+      // Ban definitif : les doubles comptes (meme IP a la verification web) presents sont bannis aussi.
+      event: "guildBanAdd",
+      run: (_c, ban) => banAltsOf(ban.guild, ban.user, ban.reason ?? null).catch((err) => logger.warn("Anti double compte :", (err as Error).message)),
     }),
     defineEvent({
       event: "channelCreate",

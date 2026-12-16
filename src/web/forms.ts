@@ -250,5 +250,6 @@ export function parseVerification(body: Body, validChannels: Set<string>, validR
     verifiedRoleId: oneId(body.verifiedRoleId, validRoles),
     unverifiedRoleId: oneId(body.unverifiedRoleId, validRoles),
     kickAfterMinutes: int(body.kickAfterMinutes, 0, 10080, current.kickAfterMinutes),
+    blockAlts: body.blockAlts === "on",
   };
 }

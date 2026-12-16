@@ -1,0 +1,99 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<%- include("../partials/moduleHeader", { headerId: "economy-shop", headerTitle: "Boutique de l’économie", headerDescription: "Ajoute, modifie ou retire les articles proposés par les commandes de boutique.", headerIcon: "i-gift" }) %>
+
+<% if (error) { %><div class="notice error-notice"><%= error %></div><% } %>
+
+<form method="post" action="/dashboard/<%= guild.id %>/economy/shop">
+  <input type="hidden" name="_csrf" value="<%= csrf %>" />
+  <input type="hidden" name="action" value="save" />
+  <% if (shopItems.length) { %>
+    <% shopItems.forEach((item, index) => { %>
+      <div class="card">
+        <h2><%= item.name %></h2>
+        <div class="row">
+          <div>
+            <label for="item-id-<%= index %>">Identifiant</label>
+            <input id="item-id-<%= index %>" name="items[<%= index %>][id]" value="<%= item.id %>" maxlength="40" required />
+          </div>
+          <div>
+            <label for="item-name-<%= index %>">Nom</label>
+            <input id="item-name-<%= index %>" name="items[<%= index %>][name]" value="<%= item.name %>" maxlength="80" required />
+          </div>
+          <div>
+            <label for="item-price-<%= index %>">Prix</label>
+            <input id="item-price-<%= index %>" name="items[<%= index %>][price]" type="number" min="0" step="1" value="<%= item.price %>" required />
+          </div>
+          <div>
+            <label for="item-stock-<%= index %>">Stock</label>
+            <input id="item-stock-<%= index %>" name="items[<%= index %>][stock]" type="number" min="-1" max="100000" step="1" value="<%= item.stock %>" required />
+          </div>
+          <div>
+            <label for="item-kind-<%= index %>">Type</label>
+            <select id="item-kind-<%= index %>" name="items[<%= index %>][kind]">
+              <option value="item" <%= item.kind === "item" || !item.kind ? "selected" : "" %>>Objet d’inventaire</option>
+              <option value="shield" <%= item.kind === "shield" ? "selected" : "" %>>Bouclier</option>
+              <option value="role" <%= item.kind === "role" ? "selected" : "" %>>Rôle temporaire</option>
+              <option value="vip" <%= item.kind === "vip" ? "selected" : "" %>>Grade VIP</option>
+            </select>
+          </div>
+          <div>
+            <label for="item-role-<%= index %>">Rôle attribué</label>
+            <select id="item-role-<%= index %>" name="items[<%= index %>][roleId]">
+              <option value="">Aucun rôle</option>
+              <% roles.forEach(role => { if (role.editable) { %>
+                <option value="<%= role.id %>" <%= item.roleId === role.id ? "selected" : "" %>><%= role.name %></option>
+              <% } }) %>
+            </select>
+          </div>
+          <div>
+            <label for="item-duration-<%= index %>">Durée (ex. 7j, 2h30m; 0 = permanent)</label>
+            <input id="item-duration-<%= index %>" name="items[<%= index %>][duration]" value="<%= item.durationMs === undefined ? "" : item.durationMs === 0 ? "0" : formatDuration(item.durationMs) %>" placeholder="7j" />
+          </div>
+        </div>
+        <label for="item-description-<%= index %>">Description</label>
+        <textarea id="item-description-<%= index %>" name="items[<%= index %>][description]" maxlength="500" rows="2"><%= item.description %></textarea>
+        <button class="btn danger small" type="submit" name="deleteId" value="<%= item.id %>" formnovalidate onclick="return confirm('Supprimer cet article ?');">Supprimer</button>
+      </div>
+    <% }) %>
+    <div class="form-actions"><button class="btn" type="submit">Enregistrer les modifications</button></div>
+  <% } else { %>
+    <div class="card muted">La boutique est vide pour le moment.</div>
+  <% } %>
+</form>
+
+<div class="card">
+  <h2>Ajouter un article</h2>
+  <form method="post" action="/dashboard/<%= guild.id %>/economy/shop">
+    <input type="hidden" name="_csrf" value="<%= csrf %>" />
+    <input type="hidden" name="action" value="add" />
+    <div class="row">
+      <div><label for="new-id">Identifiant</label><input id="new-id" name="newItem[id]" maxlength="40" required /></div>
+      <div><label for="new-name">Nom</label><input id="new-name" name="newItem[name]" maxlength="80" required /></div>
+      <div><label for="new-price">Prix</label><input id="new-price" name="newItem[price]" type="number" min="0" step="1" value="0" required /></div>
+      <div><label for="new-stock">Stock</label><input id="new-stock" name="newItem[stock]" type="number" min="-1" max="100000" step="1" value="0" required /></div>
+      <div>
+        <label for="new-kind">Type</label>
+        <select id="new-kind" name="newItem[kind]">
+          <option value="item">Objet d’inventaire</option>
+          <option value="shield">Bouclier</option>
+          <option value="role">Rôle temporaire</option>
+          <option value="vip">Grade VIP</option>
+        </select>
+      </div>
+      <div>
+        <label for="new-role">Rôle attribué</label>
+        <select id="new-role" name="newItem[roleId]">
+          <option value="">Aucun rôle</option>
+          <% roles.forEach(role => { if (role.editable) { %><option value="<%= role.id %>"><%= role.name %></option><% } }) %>
+        </select>
+      </div>
+      <div><label for="new-duration">Durée (ex. 7j, 2h30m; 0 = permanent)</label><input id="new-duration" name="newItem[duration]" placeholder="7j" /></div>
+    </div>
+    <label for="new-description">Description</label>
+    <textarea id="new-description" name="newItem[description]" maxlength="500" rows="2"></textarea>
+    <div class="form-actions"><button class="btn" type="submit">Ajouter l’article</button></div>
+  </form>
+</div>
+
+<%- include("../partials/sidebar-end") %>

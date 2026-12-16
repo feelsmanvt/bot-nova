@@ -5,10 +5,12 @@
 %>
 <div class="layout">
   <nav class="sidebar" aria-label="Menu du serveur">
-    <a class="brand" href="/"><img src="/public/img/nocturne-64.png" alt="" />Nocturne</a>
-    <a class="nav-main <%= active === 'overview' ? 'active' : '' %>" href="/dashboard/<%= guild.id %>"><svg class="i"><use href="#i-home"/></svg>Vue d'ensemble</a>
-    <a class="nav-main" href="/dashboard/<%= guild.id %>#modules"><svg class="i"><use href="#i-grid"/></svg>Modules<span class="count"><%= activeCount %>/<%= moduleItems.length %></span></a>
-    <a class="nav-main <%= active === 'analytics' ? 'active' : '' %>" href="/dashboard/<%= guild.id %>/analytics"><svg class="i"><use href="#i-chart"/></svg>Statistiques</a>
+    <a class="brand" href="/"><img src="<%= botAvatarUrl(64) %>" alt="" /><%= botName %></a>
+    <% if (typeof canManageGuild === "undefined" || canManageGuild) { %>
+      <a class="nav-main <%= active === 'overview' ? 'active' : '' %>" href="/dashboard/<%= guild.id %>"><svg class="i"><use href="#i-home"/></svg>Vue d'ensemble</a>
+      <a class="nav-main" href="/dashboard/<%= guild.id %>#modules"><svg class="i"><use href="#i-grid"/></svg>Modules<span class="count"><%= activeCount %>/<%= moduleItems.length %></span></a>
+      <a class="nav-main <%= active === 'analytics' ? 'active' : '' %>" href="/dashboard/<%= guild.id %>/analytics"><svg class="i"><use href="#i-chart"/></svg>Statistiques</a>
+    <% } %>
     <% groupsList.forEach(group => { const open = group.items.some(i => i.id === active); %>
       <details class="nav-group" <%= open ? "open" : "" %>>
         <summary><%= group.title %><svg class="i"><use href="#i-chevron"/></svg></summary>
@@ -35,7 +37,7 @@
           </summary>
           <div class="menu">
             <% (typeof userGuilds !== "undefined" ? userGuilds : []).forEach(ug => { %>
-              <a href="/dashboard/<%= ug.id %>" class="<%= ug.id === guild.id ? 'current' : '' %>">
+              <a href="<%= ug.shopOnly ? `/dashboard/${ug.id}/economy/shop` : `/dashboard/${ug.id}` %>" class="<%= ug.id === guild.id ? 'current' : '' %>">
                 <% if (ug.iconUrl) { %><img src="<%= ug.iconUrl %>" alt="" width="24" height="24" style="border-radius: 7px;" /><% } else { %><span class="gi"><%= ug.name.slice(0, 1) %></span><% } %>
                 <%= ug.name %>
               </a>

@@ -4,7 +4,7 @@
   <div>
     <h1><%= guild.name %></h1>
     <p class="sub">
-      <span class="status"><span class="<%= botStatus.online ? 'dot-on' : 'dot-off' %>"></span>Nocturne <%= botStatus.online ? "en ligne" : "hors ligne" %><%= botStatus.latency ? " · " + botStatus.latency + " ms" : "" %></span>
+      <span class="status"><span class="<%= botStatus.online ? 'dot-on' : 'dot-off' %>"></span><%= botName %> <%= botStatus.online ? "en ligne" : "hors ligne" %><%= botStatus.latency ? " · " + botStatus.latency + " ms" : "" %></span>
       · <%= stats.members %> membres · <%= stats.enabled %> modules actifs
     </p>
   </div>

@@ -4,7 +4,7 @@
   <section class="hero">
     <div>
       <span class="eyebrow"><svg class="i"><use href="#i-moon"/></svg>Bot Discord privé · tout-en-un</span>
-      <h1><span>Nocturne</span> veille sur ton serveur.</h1>
+      <h1><span><%= botName %></span> veille sur ton serveur.</h1>
       <p class="tagline">Modération, sécurité anti-raid, tickets, niveaux, économie et mini-jeux, réglés depuis un seul dashboard et sans service externe.</p>
       <div class="row">
         <% if (user) { %>
@@ -21,7 +21,7 @@
         <div><strong><%= guildCount %></strong><span>serveur<%= guildCount > 1 ? "s" : "" %></span></div>
       </div>
     </div>
-    <div class="hero-art"><img src="/public/img/nocturne.jpg" alt="Nocturne, un ange aux ailes noires tombant dans la lumière" /></div>
+    <div class="hero-art"><img src="<%= botAvatarUrl(1024) %>" alt="<%= botName %>" /></div>
   </section>
 
   <div class="section-title" id="fonctions">Fonctions</div>
@@ -39,7 +39,7 @@
   <div class="cta">
     <div>
       <h2>Dashboard</h2>
-      <p class="muted" style="margin: 0;">Connexion avec Discord : seuls les serveurs où Nocturne est présent s'affichent.</p>
+      <p class="muted" style="margin: 0;">Connexion avec Discord : seuls les serveurs où <%= botName %> est présent s'affichent.</p>
     </div>
     <a class="btn big" href="<%= user ? '/dashboard' : '/login' %>"><%= user ? "Ouvrir le dashboard" : "Connexion Discord" %></a>
   </div>

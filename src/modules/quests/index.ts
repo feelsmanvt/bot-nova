@@ -81,7 +81,7 @@ export const questsModule: BotModule = {
   events: [],
   settings: {
     title: "Quêtes",
-    description: "Les membres suivent leur progression avec <code>/quetes</code>. La progression se fait automatiquement.",
+    description: "Les membres suivent leur progression avec <code>+quetes</code>. La progression se fait automatiquement.",
     fields: [
       { key: "announceChannelId", type: "channel", label: "Salon où annoncer les quêtes terminées" },
       {

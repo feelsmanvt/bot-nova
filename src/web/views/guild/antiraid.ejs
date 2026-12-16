@@ -1,7 +1,7 @@
 <%- include("../partials/head") %>
 <%- include("../partials/sidebar") %>
 <% const ar = config.antiraid; %>
-<%- include("../partials/moduleHeader", { headerId: "antiraid", headerTitle: "Anti-raid", headerDescription: "Détection des vagues d'arrivées. Commande manuelle : <code>/lockdown activer</code> · <code>/lockdown desactiver</code>." }) %>
+<%- include("../partials/moduleHeader", { headerId: "antiraid", headerTitle: "Anti-raid", headerDescription: "Détection des vagues d'arrivées. Commande manuelle : <code>+lockdown activer</code> · <code>+lockdown desactiver</code>." }) %>
 
 <div class="card">
   <h2>État</h2>
@@ -30,7 +30,7 @@
     <label for="qrole">Rôle de quarantaine</label>
     <select id="qrole" name="quarantineRoleId">
       <option value="">— Aucun —</option>
-      <% roles.forEach(r => { %><option value="<%= r.id %>" <%= ar.quarantineRoleId === r.id ? "selected" : "" %> <%= r.editable ? "" : "disabled" %>>@<%= r.name %><%= r.editable ? "" : " (au-dessus de Nocturne)" %></option><% }) %>
+      <% roles.forEach(r => { %><option value="<%= r.id %>" <%= ar.quarantineRoleId === r.id ? "selected" : "" %> <%= r.editable ? "" : "disabled" %>>@<%= r.name %><%= r.editable ? "" : " (au-dessus de " + botName + ")" %></option><% }) %>
     </select>
     <label for="young">Pendant un raid, expulser les comptes de moins de (jours)</label>
     <input id="young" type="number" min="0" max="365" name="kickAccountsYoungerThanDays" value="<%= ar.kickAccountsYoungerThanDays %>" />

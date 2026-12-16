@@ -1,3 +1,4 @@
+import { ranksModule } from "../modules/ranks";
 import type { Command, ComponentHandler, EventHandler } from "./types";
 import type { ModuleSettings } from "../web/schema";
 import { coreModule } from "../modules/core";
@@ -47,7 +48,7 @@ export interface BotModule {
 /** Groupes du menu du dashboard : ordre d'affichage. */
 export const MODULE_GROUPS: { title: string; ids: string[] }[] = [
   { title: "Modération & sécurité", ids: ["moderation", "logs", "automod", "antiraid", "antinuke", "verification", "backups", "appeals"] },
-  { title: "Rôles & accueil", ids: ["roles", "welcome", "invites", "suggestions", "tickets", "applications"] },
+  { title: "Rôles & accueil", ids: ["roles", "ranks", "welcome", "invites", "suggestions", "tickets", "applications"] },
   { title: "Communauté", ids: ["levels", "bump", "giveaways", "quests", "polls", "trivia", "customcommands", "autoreact", "scheduled", "analytics"] },
   { title: "Économie & jeux", ids: ["economy", "games"] },
 ];
@@ -64,6 +65,7 @@ export const modules: BotModule[] = [
   backupsModule,
   appealsModule,
   rolesModule,
+  ranksModule,
   welcomeModule,
   invitesModule,
   suggestionsModule,

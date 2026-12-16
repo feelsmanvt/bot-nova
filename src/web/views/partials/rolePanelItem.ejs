@@ -3,7 +3,7 @@
   <div class="rp-role">
     <select data-name="roleId" name="items[<%= i %>][roleId]" aria-label="Rôle">
       <option value="">— Rôle —</option>
-      <% roles.forEach((r) => { %><option value="<%= r.id %>" <%= it.roleId === r.id ? "selected" : "" %> <%= r.editable ? "" : "disabled" %>>@<%= r.name %><%= r.editable ? "" : " (au-dessus de Nocturne)" %></option><% }) %>
+      <% roles.forEach((r) => { %><option value="<%= r.id %>" <%= it.roleId === r.id ? "selected" : "" %> <%= r.editable ? "" : "disabled" %>>@<%= r.name %><%= r.editable ? "" : " (au-dessus de " + botName + ")" %></option><% }) %>
     </select>
   </div>
   <input type="text" data-name="label" name="items[<%= i %>][label]" maxlength="80" value="<%= it.label %>" placeholder="Texte (vide = nom du rôle)" aria-label="Texte" class="rp-label" />

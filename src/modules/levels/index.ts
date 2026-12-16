@@ -245,7 +245,7 @@ let voiceTimer: NodeJS.Timeout | null = null;
 export const levelsModule: BotModule = {
   id: "levels",
   name: "Niveaux",
-  description: "XP par message et en vocal (anti-AFK), paliers de rôles, prestige, carte /rank et classement web.",
+  description: "XP par message et en vocal (anti-AFK), paliers de rôles, prestige, carte +rank et classement web.",
   toggleable: true,
   commands: [rank, top, prestige, xpAdmin],
   events: [
@@ -260,7 +260,7 @@ export const levelsModule: BotModule = {
   ],
   settings: {
     title: "Niveaux & XP",
-    description: "Commandes : <code>/rank</code>, <code>/leaderboard</code>, <code>/prestige</code>, <code>/xp</code> (staff). Classement public : <a href=\"/leaderboard\">/leaderboard/{serveur}</a>.",
+    description: "Commandes : <code>+rank</code>, <code>+leaderboard</code>, <code>+prestige</code>, <code>+xp</code> (staff). Classement public : <a href=\"/leaderboard\">/leaderboard/{serveur}</a>.",
     fields: [
       { key: "messageXpMin", type: "number", label: "XP minimum par message", min: 0, max: 1000 },
       { key: "messageXpMax", type: "number", label: "XP maximum par message", min: 0, max: 1000 },
@@ -325,7 +325,7 @@ export const levelsModule: BotModule = {
         type: "group",
         label: "Prestige",
         fields: [
-          { key: "enabled", type: "bool", label: "Activer /prestige" },
+          { key: "enabled", type: "bool", label: "Activer +prestige" },
           { key: "maxLevel", type: "number", label: "Niveau requis", min: 1, max: 1000 },
           { key: "roleId", type: "role", label: "Rôle donné à chaque prestige" },
         ],
@@ -333,7 +333,7 @@ export const levelsModule: BotModule = {
       {
         key: "card",
         type: "group",
-        label: "Carte /rank",
+        label: "Carte +rank",
         fields: [
           { key: "color", type: "color", label: "Couleur d'accent" },
           { key: "background", type: "text", label: "Image de fond (URL, optionnel)" },

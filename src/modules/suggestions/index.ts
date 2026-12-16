@@ -225,7 +225,7 @@ export const suggestionsModule: BotModule = {
   events: [],
   settings: {
     title: "Suggestions",
-    description: "Les membres proposent avec <code>/suggest</code>, le staff répond avec <code>/suggestion</code>.",
+    description: "Les membres proposent avec <code>+suggest</code>, le staff répond avec <code>+suggestion</code>.",
     fields: [
       { key: "channelId", type: "channel", label: "Salon des suggestions" },
       { key: "thread", type: "bool", label: "Créer un fil de discussion pour chaque suggestion" },

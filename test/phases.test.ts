@@ -30,7 +30,7 @@ import { castVote, voteCounts } from "../src/modules/suggestions";
 import { escapeHtml, renderTranscript, resolveMentions } from "../src/modules/tickets/transcript";
 import { ticketChannelName } from "../src/modules/tickets";
 import bank from "../src/modules/trivia/questions.json";
-import { parseCustom, shuffle } from "../src/modules/trivia";
+import { defaultQuestions, numberQuestions, playableQuestions, shuffle } from "../src/modules/trivia";
 import { decryptToken, encryptToken, looksLikeToken } from "../src/modules/whitelabel";
 import { displayValue, parseField, parseFields, type Field, type GuildOptions } from "../src/web/schema";
 
@@ -45,8 +45,8 @@ const card = (rank: string): Card => ({ rank, suit: "♠" });
 
 // ---- Infrastructure ----
 
-test("registre : 27 modules, commandes uniques, textes complets dans les 3 langues", () => {
-  assert.equal(modules.length, 27);
+test("registre : 28 modules, commandes uniques, textes complets dans les 3 langues", () => {
+  assert.equal(modules.length, 28);
   assert.ok(commands.size >= 50 && commands.size <= 100, `${commands.size} commandes (limite Discord : 100)`);
   const fr = Object.keys(LOCALES.fr).sort();
   for (const lang of ["en", "es"]) assert.deepEqual(Object.keys(LOCALES[lang]).sort(), fr, `cles manquantes en ${lang}`);
@@ -118,11 +118,13 @@ test("formulaires generes : types simples, groupes et listes", () => {
 test("toutes les pages de reglages generees se rendent", async () => {
   const views = path.join(__dirname, "..", "src", "web", "views");
   const withSettings = modules.filter((m) => m.settings);
-  assert.equal(withSettings.length, 15);
+  assert.equal(withSettings.length, 16);
   for (const mod of withSettings) {
     const html = await ejs.renderFile(path.join(views, "guild", "module.ejs"), {
       user: null,
       csrf: "tok",
+      botName: "Nova",
+      botAvatarUrl: (size: number) => `https://cdn.discordapp.com/avatars/1/a.png?size=${size}`,
       saved: false,
       title: mod.settings!.title,
       active: mod.id,
@@ -297,8 +299,44 @@ test("quiz : banque locale valide et questions du serveur", () => {
   const all = Object.values(bank as Record<string, { q: string; a: string[] }[]>).flat();
   assert.ok(all.length >= 40);
   for (const q of all) assert.ok(q.q && q.a.length === 4 && new Set(q.a).size === 4, q.q);
-  assert.deepEqual(parseCustom(["Capitale ? | Paris | Lyon | Nice", "incomplet | x", "| vide | x"]), [{ q: "Capitale ?", a: ["Paris", "Lyon", "Nice"] }]);
+  const defaults = defaultQuestions();
+  assert.equal(defaults.length, all.length, "toute la banque est modifiable dans le panel");
+  assert.deepEqual(defaults.map((q) => q.id), defaults.map((_, i) => i + 1), "numeros 1, 2, 3...");
+  // Numeros : garde ceux qui sont libres, donne le suivant aux nouveaux et aux doublons.
+  const numbered = numberQuestions([{ id: 5, q: "a" }, { id: 0, q: "b" }, { id: 5, q: "c" }, { q: "d", category: "inconnue" }]);
+  assert.deepEqual(numbered.map((q) => q.id), [5, 6, 7, 8]);
+  assert.equal(numbered[3].category, "serveur");
+  const playable = playableQuestions({
+    questions: [
+      { id: 1, category: "serveur", q: "Capitale ?", good: "Paris", bad1: "Lyon", bad2: "", bad3: "Nice" },
+      { id: 2, category: "serveur", q: "Sans mauvaise ?", good: "x", bad1: "", bad2: "", bad3: "" },
+      { id: 3, category: "serveur", q: "Sans bonne ?", good: "", bad1: "y", bad2: "z", bad3: "" },
+    ],
+  });
+  assert.deepEqual(playable, [{ id: 1, category: "serveur", q: "Capitale ?", a: ["Paris", "Lyon", "Nice"] }]);
   assert.deepEqual(shuffle([1, 2, 3, 4]).sort(), [1, 2, 3, 4]);
+});
+
+test("quiz : le panel enregistre des centaines de questions dans l'ordre", async () => {
+  const qs = (await import("qs")).default;
+  const { triviaModule } = await import("../src/modules/trivia");
+  const params = new URLSearchParams({ seconds: "20", reward: "30" });
+  for (let i = 0; i < 300; i++) {
+    params.set(`questions[${i}][q]`, i === 7 ? "" : `Question ${i}`);
+    params.set(`questions[${i}][good]`, "oui");
+    params.set(`questions[${i}][bad1]`, "non");
+    params.set(`questions[${i}][category]`, "culture");
+    params.set(`questions[${i}][id]`, i < 100 ? String(i + 1) : "");
+  }
+  const body = qs.parse(params.toString(), { parameterLimit: 10_000 }) as Record<string, unknown>;
+  const settings = triviaModule.settings!;
+  const opts: GuildOptions = { channels: [], categories: [], voices: [], roles: [] };
+  const saved = settings.beforeSave!(parseFields(settings.fields, body, opts), {} as never).questions as { id: number; q: string }[];
+  assert.equal(saved.length, 299, "la question videe est supprimee");
+  assert.equal(saved[0].q, "Question 0");
+  assert.equal(saved[298].q, "Question 299", "ordre garde au-dela de 20 lignes");
+  assert.equal(saved.find((x) => x.q === "Question 8")!.id, 9, "numero garde");
+  assert.equal(new Set(saved.map((x) => x.id)).size, 299, "numeros uniques");
 });
 
 test("analytique : jour/heure de Paris, cumul et retention", () => {
@@ -608,4 +646,291 @@ test("deploiement : toutes les commandes sont disponibles sur les serveurs", asy
     assert.deepEqual(body.integration_types, [0], `/${body.name}`);
     assert.deepEqual(body.contexts, [0], `/${body.name}`);
   }
+});
+
+test("/dashboard : reconnaissance du role Co-Owner et /aide sans lien du dashboard", async () => {
+  const { isCoOwnerRoleName } = await import("../src/modules/core");
+  for (const name of ["Co-Owner", "co owner", "👑 Co-Owner", "COOWNER", "Co_Owner"]) assert.equal(isCoOwnerRoleName(name), true, name);
+  for (const name of ["Owner", "Admin", "Coach", "Modo"]) assert.equal(isCoOwnerRoleName(name), false, name);
+  assert.equal(allKeys().includes("core.help.description"), false, "plus de lien du dashboard dans /aide");
+});
+
+test("auto-reactions : les :nom: connus sont enregistres par ID", async () => {
+  const { pinEmojiIds } = await import("../src/modules/autoreact");
+  const known = { byName: new Map([["say_pp_nova", { id: "1578230494552789132", animated: false }], ["dance", { id: "123456789012345678", animated: true }]]), ids: new Set(["1578230494552789132", "123456789012345678"]) };
+  assert.equal(pinEmojiIds(":say_pp_nova: 🔥  :dance: :inconnu: <:x:111111111111111111>", known), "<:say_pp_nova:1578230494552789132> 🔥 <a:dance:123456789012345678> :inconnu: <:x:111111111111111111>");
+});
+
+test("prefixe + : lecture des commandes et des options", async () => {
+  const { Collection } = await import("discord.js");
+  const { parseCommandLine, tokenize, resolveArgs, usageOf, UsageError, PREFIX } = await import("../src/bot/prefix");
+  assert.equal(PREFIX, "+");
+  assert.deepEqual(parseCommandLine("+Ban <@123> spam"), { name: "ban", rest: "<@123> spam" });
+  assert.equal(commands.has(parseCommandLine("+1")!.name), false, "« +1 » ne correspond a aucune commande : ignore");
+  assert.equal(parseCommandLine("/ban x"), null);
+  assert.equal(parseCommandLine("salut +ban"), null);
+  assert.deepEqual(tokenize('a "b c" nom:"d e" «f g»').map((t) => [t.name, t.value]), [[undefined, "a"], [undefined, "b c"], ["nom", "d e"], [undefined, "f g"]]);
+
+  const ban = commands.get("ban")!;
+  assert.deepEqual(usageOf(ban), ["+ban <membre> [supprimer_messages] [raison]"]);
+  assert.ok(usageOf(commands.get("backup")!).includes("+backup info <code>"));
+
+  const bob = { id: "123456789012345678", user: { id: "123456789012345678", username: "bob", globalName: null }, displayName: "Bob" };
+  const message = {
+    guild: {
+      members: { cache: new Collection([[bob.id, bob]]), fetch: async (q: unknown) => (typeof q === "string" ? (q === bob.id ? bob : null) : new Collection()) },
+      channels: { cache: new Collection() },
+      roles: { cache: new Collection() },
+    },
+    client: { users: { fetch: async () => null } },
+  } as never;
+  const opts = (ban.data.toJSON().options ?? []) as never;
+  // Le nombre facultatif est saute quand le mot n'est pas un nombre ; la raison prend toute la fin.
+  let v = await resolveArgs(message, opts, `<@${bob.id}> spam de liens\nrépété`);
+  assert.equal(v.get("membre")?.value, bob.id);
+  assert.equal(v.has("supprimer_messages"), false);
+  assert.equal(v.get("raison")?.value, "spam de liens\nrépété");
+  v = await resolveArgs(message, opts, `bob 7 flood`);
+  assert.equal(v.get("membre")?.value, bob.id, "membre retrouve par son nom");
+  assert.equal(v.get("supprimer_messages")?.value, 7);
+  assert.equal(v.get("raison")?.value, "flood");
+  v = await resolveArgs(message, opts, `${bob.id} raison:"abus" supprimer_messages:1`);
+  assert.equal(v.get("raison")?.value, "abus");
+  assert.equal(v.get("supprimer_messages")?.value, 1);
+  await assert.rejects(resolveArgs(message, opts, ""), UsageError, "membre obligatoire");
+  await assert.rejects(resolveArgs(message, opts, "inconnu"), UsageError);
+  await assert.rejects(resolveArgs(message, opts, `${bob.id} 99 x`), UsageError, "supprimer_messages au plus 7");
+
+  const coin = (commands.get("coinflip")!.data.toJSON().options ?? []) as never;
+  v = await resolveArgs(message, coin, "TAILS 50");
+  assert.equal(v.get("choix")?.value, "tails");
+  assert.equal(v.get("mise")?.value, 50);
+});
+
+test("+nick : nom du bot sur le serveur", async () => {
+  const { cleanNickname } = await import("../src/modules/core");
+  assert.equal(cleanNickname("  Nova   Bot "), "Nova Bot");
+  assert.equal(cleanNickname(null), null, "sans nom : nom d'origine");
+  assert.equal(cleanNickname("reset"), null);
+  assert.equal(cleanNickname("x".repeat(33)), undefined, "trop long");
+  assert.ok(commands.has("nick"));
+  assert.deepEqual((await import("../src/bot/prefix")).usageOf(commands.get("nick")!), ["+nick <membre> [pseudo]"]);
+});
+
+test("+say : repete le texte tel quel, reserve aux moderateurs", async () => {
+  const { sayText } = await import("../src/modules/core/utilityCommands");
+  assert.equal(sayText("+say test"), "test");
+  assert.equal(sayText("+SAY  **Salut** <@1>"), "**Salut** <@1>");
+  assert.equal(sayText("+say\nligne 1\nligne 2"), "ligne 1\nligne 2", "retours a la ligne gardes");
+  assert.equal(sayText("+say"), "");
+  const json = commands.get("say")!.data.toJSON();
+  assert.equal(json.default_member_permissions, String((await import("discord.js")).PermissionFlagsBits.ModerateMembers), "staff seulement");
+});
+
+test("permissions des commandes staff : moderateurs / admins", async () => {
+  const perm = (name: string) => BigInt(commands.get(name)!.data.toJSON().default_member_permissions ?? 0);
+  const MOD = (1n << 40n) | (1n << 13n) | (1n << 27n); // exclure, gerer les messages, gerer les pseudos
+  const ADMIN = MOD | (1n << 2n); // + bannir
+  for (const c of ["warn", "mute", "tempmute", "unmute", "say", "nick", "casier", "purge"]) assert.equal(perm(c) & ~MOD, 0n, `${c} : moderateur`);
+  for (const c of ["unwarn", "pardon", "appels", "lockdown", "ban", "tempban", "unban"]) {
+    assert.equal(perm(c) & ~ADMIN, 0n, `${c} : admin`);
+    assert.notEqual(perm(c) & ~MOD, 0n, `${c} : pas moderateur`);
+  }
+  const { usageOf } = await import("../src/bot/prefix");
+  assert.deepEqual(usageOf(commands.get("pardon")!), ["+pardon [membre] <dossier>"]);
+  assert.equal(commands.get("kick")!.orPermission, 1n << 2n, "+kick : ouvert aux admins qui peuvent bannir");
+});
+
+test("+roleadd / +delrole : duree facultative", async () => {
+  const { roleDuration } = await import("../src/modules/core/roleCommands");
+  assert.equal(roleDuration(null), null, "sans duree : pour toujours");
+  assert.equal(roleDuration("1d"), 86_400_000);
+  assert.equal(roleDuration("2w"), 14 * 86_400_000);
+  assert.equal(roleDuration("bof"), undefined);
+  assert.equal(roleDuration("400d"), undefined, "1 an au plus");
+  const { usageOf } = await import("../src/bot/prefix");
+  assert.deepEqual(usageOf(commands.get("roleadd")!), ["+roleadd <membre> <role> [duree]"]);
+  assert.deepEqual(usageOf(commands.get("delrole")!), ["+delrole <membre> <role> [duree]"]);
+});
+
+test("grades du staff : tri du panel, rankup, derank, essai", async () => {
+  const r = await import("../src/modules/ranks");
+  const sorted = r.sortLadder([
+    { roleId: "c", rank: 0 },
+    { roleId: "b", rank: 2 },
+    { roleId: "a", rank: 1 },
+    { roleId: null, rank: 3 },
+    { roleId: "a", rank: 5 },
+    { roleId: "d", rank: 9 },
+  ]);
+  assert.deepEqual(sorted, [{ roleId: "a", rank: 1 }, { roleId: "b", rank: 2 }, { roleId: "d", rank: 3 }, { roleId: "c", rank: 4 }], "rang vide = en dernier, doublons retires");
+  const ladder = ["fondateur", "admin", "modo", "helper"];
+  assert.equal(r.rankIndex(["x", "modo", "helper"], ladder), 2, "le plus haut grade compte");
+  assert.equal(r.rankIndex(["x"], ladder), null);
+  const { config } = await import("../src/config");
+  config.ownerIds.push("638039731300728887");
+  assert.equal(r.actorRank("638039731300728887", "own", [], ladder), -Infinity, "createur du bot");
+  assert.equal(r.actorRank("own", "own", [], ladder), -1, "proprietaire au-dessus du fondateur");
+  assert.equal(r.actorRank("u", "own", [], ladder), Infinity, "sans grade");
+  // Admin (1) : sans grade -> helper ; helper -> modo ; modo -> admin refuse (egal a son grade).
+  assert.deepEqual(r.planRankup(null, 4, 1), { ok: true, to: 3 });
+  assert.deepEqual(r.planRankup(3, 4, 1), { ok: true, to: 2 });
+  assert.equal(r.planRankup(2, 4, 1).ok, false, "pas de grade egal au sien");
+  assert.equal(r.planRankup(1, 4, 1).ok, false, "pas de membre de son grade");
+  assert.equal(r.planRankup(0, 4, -Infinity).ok, false, "deja au sommet");
+  assert.deepEqual(r.planRankup(1, 4, -Infinity), { ok: true, to: 0 }, "le createur du bot passe partout");
+  assert.equal(r.planRankup(null, 0, -1).ok, false, "aucun grade regle");
+  assert.deepEqual(r.planDerank(2, 4, 1), { ok: true, to: 3 });
+  assert.deepEqual(r.planDerank(3, 4, 1), { ok: true, to: null }, "sous le dernier grade : plus de role staff");
+  assert.equal(r.planDerank(null, 4, 1).ok, false);
+  assert.equal(r.planDerank(1, 4, 1).ok, false, "pas un membre de son grade");
+  assert.equal(r.canDecide(1, ladder, "modo"), true);
+  assert.equal(r.canDecide(2, ladder, "modo"), false);
+  assert.equal(r.canDecide(-1, ladder, "fondateur"), true);
+  for (const c of ["rankup", "derank", "rankdown"]) assert.ok(commands.has(c), c);
+  const { usageOf } = await import("../src/bot/prefix");
+  assert.deepEqual(usageOf(commands.get("rankup")!), ["+rankup <membre> [essai]"]);
+  assert.deepEqual(usageOf(commands.get("quiz")!), ["+quiz [id] [categorie]"]);
+  const { db } = await import("../src/db");
+  assert.ok(db().prepare("SELECT name FROM sqlite_master WHERE name = 'rank_trials'").get(), "table des essais");
+});
+
+test("+emoji add : emojis d'un autre serveur, lien ou image jointe", async () => {
+  const { emojiArgs, emojiName, emojiSources } = await import("../src/modules/core/emojiCommand");
+  assert.equal(emojiArgs("+emoji chat").trim(), "chat", "sans add");
+  assert.equal(emojiArgs("+Emoji add chat").trim(), "chat", "avec add");
+  const { isEmojiRemoval, emojisToRemove, emojiRename } = await import("../src/modules/core/emojiCommand");
+  assert.deepEqual(emojiRename("+emoji rename <:chat:111111111111111111> chat noir"), { target: "<:chat:111111111111111111>", name: "chat_noir" });
+  assert.deepEqual(emojiRename("+emoji rename :chat:"), { target: ":chat:", name: null });
+  assert.equal(emojiRename("+emoji chat"), null);
+  assert.equal(isEmojiRemoval("+emoji remove :chat:"), true);
+  assert.equal(isEmojiRemoval("+emoji removal"), false, "un nom qui commence par remove reste un ajout");
+  const server = [{ id: "111111111111111111", name: "chat" }, { id: "222222222222222222", name: "Coeur" }];
+  assert.deepEqual(emojisToRemove("+emoji remove <:chat:111111111111111111> :coeur: inconnu", server), { found: server, missing: ["inconnu"] });
+  assert.equal(emojiName("Chat Noir!"), "Chat_Noir");
+  assert.equal(emojiName("é"), null);
+  assert.deepEqual(emojiSources(" <:chat:123456789012345678>", []), [{ name: "chat", url: "https://cdn.discordapp.com/emojis/123456789012345678.png" }]);
+  assert.deepEqual(emojiSources(" <a:danse:123456789012345678> fete", []), [{ name: "fete", url: "https://cdn.discordapp.com/emojis/123456789012345678.gif" }], "un nom apres un seul emoji");
+  assert.equal((emojiSources("<:a1:111111111111111111> <:b2:222222222222222222> <:a1:111111111111111111>", []) as unknown[]).length, 2, "doublons retires");
+  assert.deepEqual(emojiSources(" https://exemple.fr/img/coeur.png", []), [{ name: "coeur", url: "https://exemple.fr/img/coeur.png" }]);
+  assert.deepEqual(emojiSources(" minou", [{ url: "https://cdn/x.png", name: "x.png", contentType: "image/png" }]), [{ name: "minou", url: "https://cdn/x.png" }]);
+  assert.match(emojiSources(" 😀", []) as string, /emoji de base/);
+  assert.match(emojiSources("", []) as string, /Colle un emoji/);
+  const { usageOf } = await import("../src/bot/prefix");
+  assert.deepEqual(usageOf(commands.get("emoji")!), ["+emoji [emoji] [nom]"]);
+});
+
+test("+sticker : ajouter, renommer, retirer", async () => {
+  const { stickerArgs, stickerName, renameParts, findSticker } = await import("../src/modules/core/stickerCommand");
+  assert.deepEqual(stickerArgs("+stickers add Gros chat"), { action: "add", text: "Gros chat" });
+  assert.deepEqual(stickerArgs("+sticker Gros chat"), { action: "add", text: "Gros chat" }, "add facultatif");
+  assert.deepEqual(stickerArgs("+sticker rename a -> b"), { action: "rename", text: "a -> b" });
+  assert.deepEqual(stickerArgs("+sticker remove Gros chat"), { action: "remove", text: "Gros chat" });
+  assert.deepEqual(stickerArgs("+sticker removal"), { action: "add", text: "removal" }, "un nom qui commence par remove reste un ajout");
+  assert.equal(stickerName("x"), null);
+  assert.equal(stickerName("  Gros   chat "), "Gros chat");
+  assert.deepEqual(renameParts("Gros chat -> Petit chat"), { from: "Gros chat", to: "Petit chat" });
+  assert.deepEqual(renameParts("Petit chat"), { from: null, to: "Petit chat" });
+  const list = [{ id: "1", name: "Gros chat" }, { id: "2", name: "Coeur" }];
+  assert.equal(findSticker("gros CHAT", list)?.id, "1");
+  assert.equal(findSticker("2", list)?.name, "Coeur");
+  assert.ok(commands.has("sticker") && commands.has("stickers"));
+});
+
+test("+soundboard : ajouter, renommer, retirer", async () => {
+  const { soundArgs, parseSoundAdd } = await import("../src/modules/core/soundboardCommand");
+  assert.deepEqual(soundArgs("+soundboard add Gros rire"), { action: "add", text: "Gros rire" });
+  assert.deepEqual(soundArgs("+Soundboard Gros rire"), { action: "add", text: "Gros rire" }, "add facultatif");
+  assert.deepEqual(soundArgs("+soundboard rename a -> b"), { action: "rename", text: "a -> b" });
+  assert.deepEqual(soundArgs("+soundboard remove Gros rire"), { action: "remove", text: "Gros rire" });
+  assert.deepEqual(parseSoundAdd("Gros rire 😂"), { url: null, emojiId: null, emojiName: "😂", name: "Gros rire" });
+  assert.deepEqual(parseSoundAdd("https://x.fr/a.mp3 boum <:feu:123456789012345678>"), { url: "https://x.fr/a.mp3", emojiId: "123456789012345678", emojiName: null, name: "boum" });
+  assert.deepEqual(parseSoundAdd("123456789012345678 copie"), { url: "https://cdn.discordapp.com/soundboard-sounds/123456789012345678", emojiId: null, emojiName: null, name: "copie" });
+  assert.equal(parseSoundAdd("x").name, null);
+});
+
+test("+emoji, +sticker, +soundboard : reserves a « Gerer les expressions »", () => {
+  const { PermissionFlagsBits } = require("discord.js") as typeof import("discord.js");
+  for (const c of ["emoji", "sticker", "stickers", "soundboard"]) {
+    assert.equal(commands.get(c)!.data.toJSON().default_member_permissions, String(PermissionFlagsBits.ManageGuildExpressions), c);
+  }
+});
+
+test("createur du bot : passe les permissions des commandes partout", async () => {
+  const { isBotOwner } = await import("../src/bot/owners");
+  const { config } = await import("../src/config");
+  config.ownerIds.push("638039731300728887");
+  assert.equal(isBotOwner("638039731300728887"), true);
+  assert.equal(isBotOwner("123"), false);
+  const src = (await import("node:fs")).readFileSync(path.join(__dirname, "..", "src", "bot", "prefix.ts"), "utf8");
+  assert.match(src, /!isBotOwner\(message\.author\.id\) && !message\.member\.permissions\.has/, "verification des permissions du prefixe");
+});
+
+test("+appels : contestations en attente, plus anciennes d'abord, avec boutons", async () => {
+  const { pendingAppeals, appealMessage } = await import("../src/modules/appeals");
+  const ins = db().prepare("INSERT INTO appeals (guild_id, user_id, username, sanction, message, created_at) VALUES (?, ?, ?, ?, ?, ?)");
+  const g = "appels-guild";
+  const a = Number(ins.run(g, "u1", "un", "ban", "pardon", 2000).lastInsertRowid);
+  const b = Number(ins.run(g, "u2", "deux", "mute", "svp", 1000).lastInsertRowid);
+  const c = Number(ins.run(g, "u3", "trois", "ban", "deja vu", 1500).lastInsertRowid);
+  db().prepare("UPDATE appeals SET status = 'refused' WHERE id = ?").run(c);
+  ins.run("autre-guild", "u4", "quatre", "ban", "x", 500);
+  assert.deepEqual(pendingAppeals(g).map((r) => r.id), [b, a]);
+  const msg = appealMessage(g, pendingAppeals(g)[0], "https://cdn.discordapp.com/embed/avatars/0.png");
+  const row = msg.components[1].toJSON() as { components: { custom_id: string }[] };
+  assert.deepEqual(row.components.map((x) => x.custom_id), [`apl:accept:${b}`, `apl:refuse:${b}`]);
+  assert.ok(commands.has("appels"));
+  assert.equal(commands.get("appels")!.data.toJSON().default_member_permissions, String(1n << 2n), "Bannir des membres (admins)");
+});
+
+test("bienvenue : message simple « Bienvenue @membre » dans le salon choisi", async () => {
+  const { sendSimple } = await import("../src/modules/welcome");
+  const g = "simple-welcome-guild";
+  const sent: { content: string; allowedMentions: unknown }[] = [];
+  const channel = { isTextBased: () => true, send: async (p: never) => void sent.push(p) };
+  const member = { id: "42", user: { username: "bob" }, displayName: "Bob", guild: { id: g, name: "Nova", memberCount: 10, channels: { cache: new Map([["c1", channel]]) } } } as never;
+  await sendSimple(member);
+  assert.equal(sent.length, 0, "sans salon : rien");
+  replaceGuildConfigSection(g, "welcome", { ...moduleConfig(g, "welcome"), simple: { channelId: "c1", message: "" } });
+  await sendSimple(member);
+  assert.equal(sent[0].content, "Bienvenue <@42> !", "message par defaut");
+  replaceGuildConfigSection(g, "welcome", { ...moduleConfig(g, "welcome"), simple: { channelId: "c1", message: "Salut {user.name}, bienvenue sur {server}" } });
+  await sendSimple(member);
+  assert.equal(sent[1].content, "Salut Bob, bienvenue sur Nova");
+  assert.deepEqual(sent[1].allowedMentions, { users: ["42"] });
+});
+
+test("+afk, +userinfo et +nick @membre pseudo", async () => {
+  const { getAfk, setAfk, clearAfk, afkNickname, userInfoFields } = await import("../src/modules/core/utilityCommands");
+  const { resolveArgs, UsageError } = await import("../src/bot/prefix");
+  const { Collection } = await import("discord.js");
+  setAfk("afk-g", "u1", { reason: "manger", since: 1000, oldNick: null });
+  assert.deepEqual(getAfk("afk-g", "u1"), { reason: "manger", since: 1000, oldNick: null });
+  setAfk("afk-g", "u2", { reason: null, since: 5, oldNick: undefined });
+  assert.equal(getAfk("afk-g", "u2")!.oldNick, undefined, "pseudo non touche");
+  assert.equal(getAfk("autre", "u1"), null, "par serveur");
+  clearAfk("afk-g", "u1");
+  assert.equal(getAfk("afk-g", "u1"), null);
+  assert.equal(afkNickname("Bob"), "[AFK] Bob");
+  assert.equal(afkNickname("x".repeat(40)).length, 32);
+
+  const user = { id: "9", username: "bob", globalName: "Bob", createdTimestamp: 0, bot: false } as never;
+  const fields = userInfoFields(user, null, { afk: { reason: "dodo", since: 0, oldNick: undefined }, cases: 2 });
+  assert.ok(fields.some((f) => f.name === "AFK" && f.value.includes("dodo")));
+  assert.ok(fields.some((f) => f.value.includes("N'est pas sur ce serveur")));
+  assert.ok(fields.some((f) => f.name === "Sanctions" && f.value.startsWith("2")));
+  assert.ok(!userInfoFields(user, null, { afk: null, cases: null }).some((f) => f.name === "Sanctions"), "sanctions cachees hors staff");
+
+  const bob = { id: "123456789012345678", user: { id: "123456789012345678", username: "bob", globalName: null }, displayName: "Bob" };
+  const message = {
+    guild: { members: { cache: new Collection([[bob.id, bob]]), fetch: async (q: unknown) => (typeof q === "string" ? (q === bob.id ? bob : null) : new Collection()) }, channels: { cache: new Collection() }, roles: { cache: new Collection() } },
+    client: { users: { fetch: async () => null } },
+  } as never;
+  const nickOpts = (commands.get("nick")!.data.toJSON().options ?? []) as never;
+  const v = await resolveArgs(message, nickOpts, `<@${bob.id}> Le Grand Bob`);
+  assert.equal(v.get("membre")?.value, bob.id);
+  assert.equal(v.get("pseudo")?.value, "Le Grand Bob");
+  const info = (commands.get("userinfo")!.data.toJSON().options ?? []) as never;
+  assert.equal((await resolveArgs(message, info, "")).size, 0, "sans argument : soi-meme");
+  await assert.rejects(resolveArgs(message, info, "inconnu"), UsageError, "nom introuvable signale");
 });

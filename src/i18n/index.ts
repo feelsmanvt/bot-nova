@@ -1,6 +1,7 @@
 import fr from "./locales/fr.json";
 import en from "./locales/en.json";
 import es from "./locales/es.json";
+import { botName } from "../bot/brand";
 
 type Dict = Record<string, string>;
 
@@ -10,7 +11,9 @@ const FALLBACK = "fr";
 
 /** Remplace les variables {nom} par vars.nom (les inconnues restent telles quelles). */
 export function interpolate(text: string, vars: Record<string, string | number> = {}): string {
-  return text.replace(/\{(\w+)\}/g, (whole, name: string) => (name in vars ? String(vars[name]) : whole));
+  // {bot} = nom actuel du bot sur Discord, disponible dans tous les textes.
+  const all: Record<string, string | number> = text.includes("{bot}") ? { bot: botName(), ...vars } : vars;
+  return text.replace(/\{(\w+)\}/g, (whole, name: string) => (name in all ? String(all[name]) : whole));
 }
 
 /**

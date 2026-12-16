@@ -6,7 +6,8 @@
 <%
   const navItem = (typeof navGroups !== "undefined" ? navGroups : []).flatMap((g) => g.items).find((i) => i.id === headerId);
   const headerIco = (typeof headerIcon !== "undefined" && headerIcon) || (navItem && navItem.icon) || "i-grid";
-  const toggleable = navItem ? navItem.toggle !== false : false;
+  const canManageModule = typeof canManageGuild === "undefined" || canManageGuild;
+  const toggleable = navItem ? navItem.toggle !== false && canManageModule : false;
   const headerOn = config.modules[headerId] !== false;
   const canSetup = typeof setupModules !== "undefined" && setupModules.includes(headerId);
 %>
@@ -91,7 +92,7 @@
   </script>
 <% } %>
 <% if (toggleable) { %>
-  <div class="notice error-notice" id="module-off" <%= headerOn ? "hidden" : "" %>><svg class="i"><use href="#i-alert"/></svg>Module désactivé : les réglages sont gardés, mais Nocturne ne l'utilise pas.</div>
+  <div class="notice error-notice" id="module-off" <%= headerOn ? "hidden" : "" %>><svg class="i"><use href="#i-alert"/></svg>Module désactivé : les réglages sont gardés, mais <%= botName %> ne l'utilise pas.</div>
   <script>
     function toggleThisModule(input) {
       var body = new URLSearchParams({ _csrf: "<%= csrf %>", module: "<%= headerId %>", enabled: input.checked ? "1" : "0" });

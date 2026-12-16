@@ -5,11 +5,12 @@ import path from "node:path";
 import ejs from "ejs";
 import { formatDuration } from "../src/core/duration";
 import { activitySince, pushActivity, relativeTime } from "../src/core/activity";
-import { Client, PermissionFlagsBits } from "discord.js";
+import { Client, PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { DEFAULT_GUILD_CONFIG } from "../src/core/guildConfig";
-import { INVITE_PERMISSIONS } from "../src/web/auth";
+import { hasModerationPermission, hasShopManagementPermission, INVITE_PERMISSIONS } from "../src/web/auth";
 import { conditionValue, parseAntinuke, parseAntiraid, parseAutomod, parseLogs, parseModeration, parseModules, parseVerification } from "../src/web/forms";
-import { createApp } from "../src/web/server";
+import { createApp, navGroups } from "../src/web/server";
+import { parseShopItems } from "../src/web/shopForm";
 
 let server: Server;
 let base: string;
@@ -23,13 +24,32 @@ before(async () => {
 });
 after(() => server.close());
 
-test("la page d'accueil s'affiche avec la photo de Nocturne", async () => {
+test("la page d'accueil affiche le nom et la photo du bot (repli Nova hors connexion)", async () => {
   const res = await fetch(base + "/");
   assert.equal(res.status, 200);
   const html = await res.text();
-  assert.match(html, /Nocturne/);
-  assert.match(html, /\/public\/img\/nocturne\.jpg/);
+  assert.match(html, /Nova/);
+  assert.doesNotMatch(html, /Nocturne/);
+  assert.match(html, /\/public\/img\/nocturne-256\.png/);
   assert.equal(res.headers.get("x-frame-options"), "DENY");
+});
+
+test("page /docs : chaque commande expliquee avec ses exemples", async () => {
+  const { COMMAND_DOCS } = await import("../src/web/commandDocs");
+  const { commands } = await import("../src/bot/registry");
+  for (const name of commands.keys()) {
+    assert.ok(COMMAND_DOCS[name], `+${name} : fiche manquante dans commandDocs.ts`);
+    assert.ok(COMMAND_DOCS[name].ex.length, `+${name} : au moins un exemple`);
+  }
+  for (const name of Object.keys(COMMAND_DOCS)) assert.ok(commands.has(name), `fiche en trop : ${name}`);
+  const res = await fetch(base + "/docs");
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  for (const name of commands.keys()) assert.ok(html.includes(`id="${name}"`), `+${name} absent de la page`);
+  assert.match(html, /\+roleadd @Membre @VIP 1d/);
+  assert.match(html, /Gérer les expressions/);
+  assert.match(html, /filtre : bots, liens, embeds, fichiers/);
+  assert.match(html, /href="\/docs"/, "lien dans l'en-tete");
 });
 
 test("les fichiers statiques sont servis", async () => {
@@ -80,6 +100,59 @@ test("permissions d'invitation : granulaires, jamais Administrator", () => {
   assert.ok(INVITE_PERMISSIONS.has(PermissionFlagsBits.ViewAuditLog));
 });
 
+test("historique des logs : accès modérateur explicite", () => {
+  assert.equal(hasModerationPermission(new PermissionsBitField()), false);
+  // « Gérer les messages » seul (ex : Luminous Nova) ne donne pas accès aux logs.
+  assert.equal(hasModerationPermission(new PermissionsBitField(PermissionFlagsBits.ManageMessages)), false);
+  assert.equal(hasModerationPermission(new PermissionsBitField(PermissionFlagsBits.ModerateMembers)), true);
+  assert.equal(hasModerationPermission(new PermissionsBitField(PermissionFlagsBits.BanMembers)), true);
+});
+
+test("gestion de la boutique réservée au staff avec permission de gestion", () => {
+  assert.equal(hasShopManagementPermission(new PermissionsBitField(PermissionFlagsBits.ViewAuditLog)), false);
+  assert.equal(hasShopManagementPermission(new PermissionsBitField(PermissionFlagsBits.ManageRoles)), true);
+  assert.equal(hasShopManagementPermission(new PermissionsBitField(PermissionFlagsBits.ManageEvents)), true);
+  assert.equal(hasShopManagementPermission(new PermissionsBitField(PermissionFlagsBits.ModerateMembers)), true);
+});
+
+test("les logs sont dans le groupe Bot du menu du dashboard", () => {
+  const groups = navGroups("logs-nav-guild");
+  assert.equal(groups.find((group) => group.title === "Modération & sécurité")?.items.some((item) => item.id === "logs"), false);
+  const item = groups.find((group) => group.title === "Bot")?.items.find((entry) => entry.id === "logs");
+  assert.deepEqual(item && { href: item.href, icon: item.icon, toggle: item.toggle }, { href: "/dashboard/logs-nav-guild/logs/history", icon: "i-scroll", toggle: true });
+});
+
+test("la boutique est visible au staff autorisé et valide les articles", () => {
+  const noAccess = navGroups("shop-nav-guild");
+  const staffAccess = navGroups("shop-nav-guild", true);
+  assert.equal(noAccess.find((group) => group.title === "Économie & jeux")?.items.some((item) => item.id === "economy-shop"), false);
+  assert.deepEqual(staffAccess.find((group) => group.title === "Économie & jeux")?.items.find((item) => item.id === "economy-shop")?.href, "/dashboard/shop-nav-guild/economy/shop");
+
+  const parsed = parseShopItems(
+    { id: "vip", name: "VIP", description: "Accès VIP", price: "500", stock: "3", kind: "vip", roleId: "role-1", duration: "7j" },
+    new Set(["role-1"]),
+  );
+  assert.equal(parsed.error, null);
+  assert.deepEqual(parsed.items?.[0], {
+    id: "vip",
+    name: "VIP",
+    description: "Accès VIP",
+    price: 500,
+    roleId: "role-1",
+    stock: 3,
+    kind: "vip",
+    durationMs: 7 * 24 * 60 * 60 * 1000,
+  });
+  assert.match(parseShopItems(
+    { id: "vip", name: "VIP", price: "500", stock: "3", kind: "role", roleId: "role-1" },
+    new Set(),
+  ).error ?? "", /rôle.*absent|rôle.*choisis/i);
+  assert.match(parseShopItems(
+    { id: "pain-custom", name: "Pain", price: "10", stock: "0", kind: "item" },
+    new Set(),
+  ).error ?? "", /nourriture/);
+});
+
 test("formulaire des modules", () => {
   assert.deepEqual(parseModules({ modules: "logs" }, ["moderation", "logs"]), { moderation: false, logs: true });
   assert.deepEqual(parseModules({}, ["moderation"]), { moderation: false });
@@ -115,6 +188,8 @@ test("les pages du dashboard se rendent sans erreur", async () => {
   const common = {
     user: { id: "1", username: "Test", avatar: null },
     csrf: "tok",
+    botName: "Nova",
+    botAvatarUrl: (size: number) => `https://cdn.discordapp.com/avatars/1/a.png?size=${size}`,
     saved: true,
     guild: { id: "42", name: "Serveur <test>", iconUrl: null },
     config: structuredClone(DEFAULT_GUILD_CONFIG),
@@ -155,6 +230,42 @@ test("les pages du dashboard se rendent sans erreur", async () => {
   assert.match(moderation, /&lt;b&gt;/);
   const logs = await ejs.renderFile(path.join(views, "guild", "logs.ejs"), { ...common, title: "x", active: "logs", categories: ["messages", "voice"], channels: [{ id: "9", name: "général" }] });
   assert.match(logs, /channels\[voice\]/);
+  const historyLocals = {
+    ...common,
+    title: "x",
+    active: "logs",
+    entries: [{ id: 1, category: "moderation", content: "<script>", date: "15/12/2026" }],
+    categories: ["messages", "moderation"],
+    category: "moderation",
+    search: "banni",
+    page: 1,
+    pages: 2,
+    total: 51,
+    canManageGuild: true,
+  };
+  const history = await ejs.renderFile(path.join(views, "guild", "log-history.ejs"), historyLocals);
+  assert.match(history, /&lt;script&gt;/, "contenu des logs échappé");
+  assert.match(history, /Consulter|Historique des logs/);
+  assert.match(history, /name="search"/);
+  assert.match(history, /category=moderation&amp;search=banni&amp;page=/);
+  assert.match(history, /Configurer les salons de logs/);
+  const moderatorHistory = await ejs.renderFile(path.join(views, "guild", "log-history.ejs"), { ...historyLocals, canManageGuild: false });
+  assert.doesNotMatch(moderatorHistory, /Configurer les salons de logs/);
+  const shop = await ejs.renderFile(path.join(views, "guild", "shop.ejs"), {
+    ...common,
+    title: "Boutique",
+    active: "economy-shop",
+    navGroups: [{ title: "Économie & jeux", items: [{ id: "economy-shop", name: "Boutique", href: "/shop", icon: "i-gift", disabled: false, toggle: false }] }],
+    canManageGuild: false,
+    setupModules: [],
+    shopItems: [{ id: "shield", name: "Bouclier", description: "Protection", price: 800, stock: 0, kind: "shield", roleId: null, durationMs: 86_400_000 }],
+    roles: [],
+    error: "",
+    formatDuration,
+  });
+  assert.match(shop, /name="items\[0\]\[name\]"/);
+  assert.match(shop, /name="newItem\[id\]"/);
+  assert.match(shop, /Supprimer/);
   const dashboard = await ejs.renderFile(path.join(views, "dashboard.ejs"), { ...common, title: "x", guilds: [{ id: "1", name: "A", iconUrl: null, members: 9, enabled: 4 }] });
   assert.match(dashboard, /href="\/dashboard\/1"/);
   assert.match(dashboard, /4 modules actifs/);
@@ -257,7 +368,9 @@ test("formulaires anti-raid, anti-nuke et verification", () => {
   assert.equal(nuke.punishment, "strip");
   assert.deepEqual(nuke.whitelist, ["123456789012345678"]);
   const v = parseVerification({ mode: "captcha", verifiedRoleId: "333333333333333333", unverifiedRoleId: "x", kickAfterMinutes: "60" }, channels, roles, DEFAULT_GUILD_CONFIG.verification);
-  assert.deepEqual(v, { mode: "captcha", channelId: null, verifiedRoleId: "333333333333333333", unverifiedRoleId: null, kickAfterMinutes: 60 });
+  assert.deepEqual(v, { mode: "captcha", channelId: null, verifiedRoleId: "333333333333333333", unverifiedRoleId: null, kickAfterMinutes: 60, blockAlts: false });
+  assert.equal(parseVerification({ mode: "web", blockAlts: "on" }, channels, roles, DEFAULT_GUILD_CONFIG.verification).blockAlts, true);
+  assert.equal(DEFAULT_GUILD_CONFIG.verification.blockAlts, true, "active par defaut");
 });
 
 test("les pages de securite se rendent sans erreur", async () => {
@@ -267,6 +380,8 @@ test("les pages de securite se rendent sans erreur", async () => {
   const common = {
     user: null,
     csrf: "tok",
+    botName: "Nova",
+    botAvatarUrl: (size: number) => `https://cdn.discordapp.com/avatars/1/a.png?size=${size}`,
     saved: false,
     guild: { id: "42", name: "S", iconUrl: null },
     config,
@@ -283,7 +398,14 @@ test("les pages de securite se rendent sans erreur", async () => {
   assert.match(automodHtml, /value="&lt;script&gt;"/, "nom de regle echappe");
   await ejs.renderFile(path.join(views, "guild", "antiraid.ejs"), { ...common, active: "antiraid", raid: { active: true, startedAt: 0, reason: "test" } });
   await ejs.renderFile(path.join(views, "guild", "antinuke.ejs"), { ...common, active: "antinuke" });
-  await ejs.renderFile(path.join(views, "guild", "verification.ejs"), { ...common, active: "verification", turnstile: false });
+  const verif = await ejs.renderFile(path.join(views, "guild", "verification.ejs"), { ...common, active: "verification", turnstile: false });
+  assert.match(verif, /action="\/dashboard\/42\/verification"/, "le formulaire envoie au bon endroit");
+  assert.match(verif, /name="blockAlts" checked/);
+  for (const done of [null, "alt"]) {
+    const page = await ejs.renderFile(path.join(views, "verify.ejs"), { ...common, title: "V", token: "t", siteKey: "", done, ipNotice: true });
+    if (done === "alt") assert.match(page, /double compte/);
+    else assert.match(page, /empreinte chiffrée/);
+  }
   const backups = await ejs.renderFile(path.join(views, "guild", "backups.ejs"), { ...common, active: "backups", created: "ABC", backups: [{ code: "ABC", createdAt: 0, roles: 1, channels: 2, createdBy: "1" }] });
   assert.match(backups, /backups\/ABC\/delete/);
   const verify = await ejs.renderFile(path.join(views, "verify.ejs"), { ...common, token: "tok", siteKey: "site", done: null });
@@ -301,8 +423,61 @@ test("acces proprietaire : tous les serveurs du bot pour OWNER_IDS", async () =>
   const session = [{ id: "a" }, { id: "z" }];
   const saved = [...config.ownerIds];
   config.ownerIds.splice(0, config.ownerIds.length);
-  assert.deepEqual(accessibleGuilds(fake, "u1", session), [{ id: "a", ownerAccess: false }]);
+  assert.deepEqual(accessibleGuilds(fake, "u1", session), [{ id: "a", ownerAccess: false, shopOnly: false }]);
+  assert.deepEqual(accessibleGuilds(fake, "u1", [{ id: "b", manageGuild: false, canManageShop: true }]), [{ id: "b", ownerAccess: false, shopOnly: true }]);
   config.ownerIds.push("u1");
-  assert.deepEqual(accessibleGuilds(fake, "u1", session), [{ id: "a", ownerAccess: false }, { id: "b", ownerAccess: true }]);
+  assert.deepEqual(accessibleGuilds(fake, "u1", session), [{ id: "a", ownerAccess: false, shopOnly: false }, { id: "b", ownerAccess: true, shopOnly: false }]);
   config.ownerIds.splice(0, config.ownerIds.length, ...saved);
+});
+
+test("statut du bot : page, formulaire, tirage et acces protege", async () => {
+  const { activityFor, ACTIVITY_TYPES, canEditStatus, parseStatusForm, pickStatus, STATUS_LIMITS } = await import("../src/core/botStatus");
+  const { ActivityType } = await import("discord.js");
+  const { config } = await import("../src/config");
+  assert.equal(parseStatusForm({ activity: "playing" }).activity, "playing");
+  assert.equal(parseStatusForm({ activity: "toString" }).activity, "custom");
+  assert.deepEqual(activityFor("playing", "Nova"), { name: "Nova", type: ActivityType.Playing });
+  assert.deepEqual(activityFor("custom", "gg"), { name: "Custom Status", state: "gg", type: ActivityType.Custom });
+  config.statusEditorIds.push("555");
+  assert.equal(canEditStatus("555"), true, "editeur de statut");
+  assert.equal(canEditStatus("666"), false);
+  const parsed = parseStatusForm({ mode: "random", statuses: " a \r\n\r\nb\n" + "x".repeat(300), intervalMinutes: "0" });
+  assert.equal(parsed.mode, "random");
+  assert.deepEqual(parsed.statuses.slice(0, 2), ["a", "b"]);
+  assert.equal(parsed.statuses[2].length, STATUS_LIMITS.maxLength);
+  assert.equal(parsed.intervalMinutes, STATUS_LIMITS.minInterval);
+  assert.equal(parseStatusForm({ mode: "nimporte", statuses: "" }).mode, "fixed");
+  assert.equal(parseStatusForm({ statuses: "" }).statuses.length, 1, "liste vide -> statut par defaut");
+  assert.equal(pickStatus({ mode: "fixed", statuses: ["a", "b"], intervalMinutes: 5 }, null), "a");
+  for (let i = 0; i < 20; i++) assert.notEqual(pickStatus({ mode: "random", statuses: ["a", "b", "c"], intervalMinutes: 5 }, "b"), "b");
+
+  const views = path.join(__dirname, "..", "src", "web", "views");
+  const html = await ejs.renderFile(path.join(views, "status.ejs"), {
+    user: { id: "1", username: "T", avatar: null }, canEditStatus: true, csrf: "tok", botName: "Nova",
+    botAvatarUrl: () => "x", title: "Statut", saved: true, current: "discord.gg/<a>",
+    settings: { mode: "random", activity: "playing", statuses: ["un", "deux"], intervalMinutes: 7 }, limits: STATUS_LIMITS, activities: ACTIVITY_TYPES, aboutMe: "Serveur : https://discord.gg/<x>", aboutMax: 400, error: null,
+  });
+  assert.match(html, /value="random" selected/);
+  assert.match(html, /value="playing" selected/);
+  assert.match(html, /action="\/statut\/apropos"/);
+  assert.match(html, /Serveur : https:\/\/discord\.gg\/&lt;x&gt;<\/textarea>/);
+  assert.match(html, /un\ndeux/);
+  assert.match(html, /discord\.gg\/&lt;a&gt;/);
+  assert.match(html, /href="\/statut"/);
+
+  const res = await fetch(base + "/statut", { redirect: "manual" });
+  assert.equal(res.status, 302, "connexion exigee");
+});
+
+test("Animateurs : un rôle choisi dans le panel ouvre la boutique sans permission Discord", async () => {
+  const { accessibleGuilds, shopManagerRoles } = await import("../src/web/server");
+  const { config } = await import("../src/config");
+  const saved = [...config.ownerIds];
+  config.ownerIds.splice(0, config.ownerIds.length);
+  const fake = { guilds: { cache: new Map([["anim", {}]]) } } as never;
+  const session = [{ id: "anim", manageGuild: false, canManageShop: false }];
+  assert.deepEqual(accessibleGuilds(fake, "u1", session), []);
+  assert.deepEqual(accessibleGuilds(fake, "u1", session, new Set(["anim"])), [{ id: "anim", ownerAccess: false, shopOnly: true }]);
+  config.ownerIds.splice(0, config.ownerIds.length, ...saved);
+  assert.deepEqual(shopManagerRoles("anim-sans-config"), []);
 });

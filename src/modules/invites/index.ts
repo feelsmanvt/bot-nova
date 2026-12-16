@@ -191,7 +191,7 @@ export const invitesModule: BotModule = {
   ],
   settings: {
     title: "Invitations",
-    description: "Nécessite la permission « Gérer le serveur » pour lire les invitations. Commandes : <code>/invitations</code>, <code>/invitations-classement</code>.",
+    description: "Nécessite la permission « Gérer le serveur » pour lire les invitations. Commandes : <code>+invitations</code>, <code>+invitations-classement</code>.",
     fields: [
       { key: "logChannelId", type: "channel", label: "Salon où annoncer qui a invité chaque nouveau membre" },
       { key: "fakeAccountDays", type: "number", label: "Compte considéré comme faux s'il a moins de (jours)", min: 0, max: 365 },

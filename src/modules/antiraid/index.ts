@@ -78,7 +78,7 @@ const lockdown: Command = {
   data: new SlashCommandBuilder()
     .setName("lockdown")
     .setDescription("Mode raid : verrouiller ou déverrouiller le serveur")
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
     .addSubcommand((s) =>
       s
         .setName("activer")

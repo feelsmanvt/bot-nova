@@ -1,3 +1,4 @@
+import type { Guild } from "discord.js";
 import crypto from "node:crypto";
 import { formatDuration, parseDuration } from "../core/duration";
 import { filterMode } from "../core/filters";
@@ -28,6 +29,8 @@ export interface ModuleSettings {
   title: string;
   description: string;
   fields: Field[];
+  /** Derniere retouche des valeurs du formulaire avant l'enregistrement. */
+  beforeSave?: (values: Record<string, unknown>, guild: Guild) => Record<string, unknown>;
 }
 
 export interface GuildOptions {

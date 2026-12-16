@@ -18,7 +18,7 @@
   <div class="card">
     <h2><svg class="i"><use href="#i-terminal"/></svg>Commandes</h2>
     <% commandList.forEach(c => { %>
-      <div class="cmd"><code>/<%= c.name %><%= c.subcommands.length ? " " + c.subcommands.join(" | ") : "" %></code><span><%= c.description %></span></div>
+      <div class="cmd"><code>+<%= c.name %><%= c.subcommands.length ? " " + c.subcommands.join(" | ") : "" %></code><span><%= c.description %></span></div>
     <% }) %>
   </div>
 <% } %>

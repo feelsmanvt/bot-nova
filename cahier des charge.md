@@ -7,14 +7,14 @@ tags:
   - projet
 status: En conception
 date: 2026-12-02
-domain: nocturne.velox-panel.org
+domain: nova.velox-panel.org
 depot_git: https://github.com/feelsmanvt/bot-nocturne.git
 ---
 
 # 🤖 Cahier des Charges : Bot Discord All-in-One
 
 > [!abstract] Vision du Projet
-> Développer un bot Discord complet, autonome, modulaire et scalable combinant les meilleures fonctionnalités des bots de référence (YAGPDB, Dyno, Xenon, ProBot, Mudae) avec une gestion via Dashboard Web hébergé sur **`https://nocturne.velox-panel.org`**, sans dépendance à des API externes tierces ni à l'intelligence artificielle.
+> Développer un bot Discord complet, autonome, modulaire et scalable combinant les meilleures fonctionnalités des bots de référence (YAGPDB, Dyno, Xenon, ProBot, Mudae) avec une gestion via Dashboard Web hébergé sur **`https://nova.velox-panel.org`**, sans dépendance à des API externes tierces ni à l'intelligence artificielle.
 
 ---
 
@@ -22,12 +22,12 @@ depot_git: https://github.com/feelsmanvt/bot-nocturne.git
 
 > [!warning] Règles d'or de l'API Discord
 > - **Developer Portal** : Création de l'Application, génération du Token Bot, activation des *Privileged Gateway Intents* (Presence, Server Members, Message Content).
-> - **URLs de redirection OAuth2** : Configurer `https://nocturne.velox-panel.org/api/auth/callback/discord` dans le Developer Portal.
+> - **URLs de redirection OAuth2** : Configurer `https://nova.velox-panel.org/api/auth/callback/discord` dans le Developer Portal.
 > - **Hiérarchie des rôles** : Le bot ne peut modérer ou attribuer que les rôles situés **strictement en dessous** de son rôle le plus haut.
 > - **Principe du moindre privilège** : **Ne jamais demander la permission `Administrator`** par défaut. Demander uniquement les permissions granulaires nécessaires par module.
 
-### Réseau, Sécurité & Cloudflare (`nocturne.velox-panel.org`)
-- [ ] **DNS & Proxy Cloudflare** : Pointer le sous-domaine `nocturne.velox-panel.org` vers l'IP du serveur (Proxy activé - Nuage Orange).
+### Réseau, Sécurité & Cloudflare (`nova.velox-panel.org`)
+- [ ] **DNS & Proxy Cloudflare** : Pointer le sous-domaine `nova.velox-panel.org` vers l'IP du serveur (Proxy activé - Nuage Orange).
 - [ ] **Certificat SSL/TLS** : Mode *Full (Strict)* avec certificat d'origine Cloudflare pour sécuriser le trafic HTTPS (Dashboard, OAuth2, Transcripts).
 - [ ] **Cloudflare Tunnel (Optionnel)** : Exposer l'application locale/VPS sans ouvrir les ports entrants du pare-feu.
 - [ ] **Protection WAF & Rate Limiting** : Règles Cloudflare pour protéger les endpoints publics (formulaires d'appel de sanction, pages de vérification captcha) contre les attaques DDoS et le spam.
@@ -69,7 +69,7 @@ depot_git: https://github.com/feelsmanvt/bot-nocturne.git
 - [ ] **Vérification à l'arrivée** :
   - [ ] Validation simple par bouton.
   - [ ] Captcha généré localement en image (Canvas).
-  - [ ] Vérification externe via page Web sur `https://nocturne.velox-panel.org/verify` (avec Cloudflare Turnstile anti-bot).
+  - [ ] Vérification externe via page Web sur `https://nova.velox-panel.org/verify` (avec Cloudflare Turnstile anti-bot).
 
 ### Sauvegarde & Restauration (Inspiration : *Xenon*)
 - [ ] Création de snapshots du serveur (arborescence des salons, rôles, permissions, paramètres).
@@ -118,7 +118,7 @@ depot_git: https://github.com/feelsmanvt/bot-nocturne.git
 - [ ] **Formule d'XP personnalisable** (ex: $5 \times (\text{niveau}^2) + 50 \times \text{niveau} + 100$).
 - [ ] Rôles-récompenses par palier (cumulables ou remplaçables).
 - [ ] Système de **Prestige** (remise à zéro du niveau contre un badge/rôle spécial).
-- [ ] Cartes de rang personnalisables (`/rank`) et Leaderboards web sur `https://nocturne.velox-panel.org/leaderboard/{guild_id}` (`/leaderboard`).
+- [ ] Cartes de rang personnalisables (`/rank`) et Leaderboards web sur `https://nova.velox-panel.org/leaderboard/{guild_id}` (`/leaderboard`).
 
 ### Giveaways & Événements
 - [ ] Création interactive de giveaways avec bouton de participation.
@@ -157,17 +157,17 @@ depot_git: https://github.com/feelsmanvt/bot-nocturne.git
   - [ ] Système de priorités (Basse, Moyenne, Haute, Urgente) avec renommage du salon.
   - [ ] Déplacement du ticket d'une catégorie à une autre.
 - [ ] **Clôture & Archivage** :
-  - [ ] Génération automatique d'un **Transcript HTML** hébergé sur `https://nocturne.velox-panel.org/transcripts/{id}` et envoyé en MP / logs.
+  - [ ] Génération automatique d'un **Transcript HTML** hébergé sur `https://nova.velox-panel.org/transcripts/{id}` et envoyé en MP / logs.
   - [ ] Enquête de satisfaction (note de 1 à 5 étoiles) envoyée à l'utilisateur après fermeture.
 
 ### Formulaires & Recrutement
-- [ ] **Appels de sanction** : Formulaire accessible aux membres bannis/mutés via `https://nocturne.velox-panel.org/appeal/{guild_id}` pour contester une sanction.
+- [ ] **Appels de sanction** : Formulaire accessible aux membres bannis/mutés via `https://nova.velox-panel.org/appeal/{guild_id}` pour contester une sanction.
 - [ ] **Candidatures** : Système complet pour recruter du Staff ou gérer des Whitelists (questions séquentielles, Modal ou formulaire web, salon de vote pour le staff avec boutons Accepter/Refuser).
 ---
 
-## 🌐 6. Architecture Transverse & Dashboard Web (`nocturne.velox-panel.org`)
+## 🌐 6. Architecture Transverse & Dashboard Web (`nova.velox-panel.org`)
 
-- [ ] **Dashboard Web (`https://nocturne.velox-panel.org`)** :
+- [ ] **Dashboard Web (`https://nova.velox-panel.org`)** :
   - [ ] Authentification via **OAuth2 Discord**.
   - [ ] Sélection des serveurs où l'utilisateur a la permission `Manage Guild`.
   - [ ] Configuration visuelle de tous les modules (interrupteurs On/Off, éditeur d'embeds en direct, gestion des règles AutoMod).
@@ -185,11 +185,11 @@ graph TD
     B --> C[Phase 3 : Onboarding, Tickets & Rôles]
     C --> D[Phase 4 : Engagement, XP & Économie]
     D --> E[Phase 5 : Collection, Mini-jeux & Audio]
-    E --> F[Phase 6 : Dashboard nocturne.velox-panel.org & White-Label]
+    E --> F[Phase 6 : Dashboard nova.velox-panel.org & White-Label]
 ```
 
-- [ ] **Étape 1** : Setup du projet, Handler de commandes/événements, connexion BDD, configuration DNS/SSL sur Cloudflare pour `nocturne.velox-panel.org`.
+- [ ] **Étape 1** : Setup du projet, Handler de commandes/événements, connexion BDD, configuration DNS/SSL sur Cloudflare pour `nova.velox-panel.org`.
 - [ ] **Étape 2** : Modération de base, Logs complets, Anti-raid, Système de tickets (avec transcripts web).
 - [ ] **Étape 3** : XP, Niveaux, Bienvenue (Canvas), Invite tracking, Commandes perso.
 - [ ] **Étape 4** : Économie, Collection/Gacha local, Mini-jeux, Audio (Lavalink auto-hébergé).
-- [ ] **Étape 5** : Déploiement du Dashboard Web complet sur `nocturne.velox-panel.org` et intégration du système White-Label.
+- [ ] **Étape 5** : Déploiement du Dashboard Web complet sur `nova.velox-panel.org` et intégration du système White-Label.

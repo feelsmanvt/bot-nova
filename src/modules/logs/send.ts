@@ -1,6 +1,7 @@
 import { MessageFlags, type ContainerBuilder, type Guild } from "discord.js";
 import { getGuildConfig, isModuleEnabled, type LogCategory } from "../../core/guildConfig";
 import { logger } from "../../core/logger";
+import { logContent, saveWebLog } from "./history";
 
 function logChannel(guild: Guild, category: LogCategory) {
   if (!isModuleEnabled(guild.id, "logs")) return null;
@@ -14,6 +15,9 @@ function logChannel(guild: Guild, category: LogCategory) {
  * (silencieux si non configure). Les mentions ne notifient personne.
  */
 export async function sendLogCard(guild: Guild, category: LogCategory, card: ContainerBuilder): Promise<void> {
+  if (!isModuleEnabled(guild.id, "logs")) return;
+  const content = logContent(card.toJSON());
+  if (content) saveWebLog(guild.id, category, content);
   const channel = logChannel(guild, category);
   if (!channel) return;
   try {

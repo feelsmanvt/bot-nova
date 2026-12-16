@@ -8,7 +8,7 @@ function list(value: string | undefined): string[] {
     .filter(Boolean);
 }
 
-const PANEL_URL = (process.env.PANEL_URL || "https://nocturne.velox-panel.org").replace(/\/+$/, "");
+const PANEL_URL = (process.env.PANEL_URL || "https://nova.velox-panel.org").replace(/\/+$/, "");
 
 export const config = {
   token: process.env.DISCORD_TOKEN ?? "",
@@ -16,9 +16,11 @@ export const config = {
   clientSecret: process.env.CLIENT_SECRET ?? "",
   devGuildId: process.env.DEV_GUILD_ID ?? "",
   ownerIds: list(process.env.OWNER_IDS),
+  /** IDs qui peuvent seulement modifier le statut du bot (en plus des proprietaires). */
+  statusEditorIds: list(process.env.STATUS_EDITOR_IDS),
   defaultLocale: process.env.DEFAULT_LOCALE || "fr",
   /** Statut personnalise affiche sous le nom du bot (sans « Joue a » / « Regarde »). */
-  statusText: process.env.STATUS_TEXT || "discord.gg/DvzqBqaZug",
+  statusText: process.env.STATUS_TEXT || "discord.gg/RPG9aH6zDs",
   web: {
     port: Number(process.env.WEB_PORT || 3050),
     panelUrl: PANEL_URL,

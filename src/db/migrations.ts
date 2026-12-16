@@ -260,4 +260,148 @@ export const migrations: string[] = [
     updated_at INTEGER NOT NULL
   );
   `,
+  // Reglages globaux du bot (statut...), cle -> JSON
+  `
+  CREATE TABLE bot_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  `,
+  // Anti double compte : empreintes d'IP (HMAC) vues a la verification web
+  `
+  CREATE TABLE verify_ips (
+    guild_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    ip_hash TEXT NOT NULL,
+    seen_at INTEGER NOT NULL,
+    PRIMARY KEY (guild_id, user_id, ip_hash)
+  );
+  CREATE INDEX verify_ips_hash ON verify_ips (guild_id, ip_hash);
+  `,
+  // +afk : membres absents (raison, depuis quand, pseudo d'avant)
+  `
+  CREATE TABLE afk (
+    guild_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    reason TEXT,
+    since INTEGER NOT NULL,
+    old_nick TEXT,
+    nick_changed INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (guild_id, user_id)
+  );
+  `,
+  // Grades du staff : periodes d'essai apres un +rankup
+  `
+  CREATE TABLE rank_trials (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    from_role TEXT,
+    to_role TEXT NOT NULL,
+    moderator_id TEXT NOT NULL,
+    ends_at INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX rank_trials_user ON rank_trials (guild_id, user_id, status);
+  `,
+  // Historique des journaux, consultable dans le panel par le staff.
+  `
+  CREATE TABLE web_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id TEXT NOT NULL,
+    category TEXT NOT NULL,
+    content TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX web_logs_guild_date ON web_logs (guild_id, created_at DESC, id DESC);
+  `,
+  // Economie avancee : banque, metiers, cooldowns, animaux et entreprises.
+  `
+  ALTER TABLE economy ADD COLUMN bank_balance INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE economy ADD COLUMN last_weekly INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE economy ADD COLUMN work_count INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE economy ADD COLUMN work_earned INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE economy ADD COLUMN job_id INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE economy ADD COLUMN prison_until INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE economy ADD COLUMN shield_until INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE economy ADD COLUMN buff_type TEXT;
+  ALTER TABLE economy ADD COLUMN buff_percent INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE economy ADD COLUMN buff_until INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE economy ADD COLUMN buff_uses INTEGER NOT NULL DEFAULT 0;
+
+  CREATE TABLE economy_cooldowns (
+    guild_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    subject_id TEXT NOT NULL DEFAULT '',
+    expires_at INTEGER NOT NULL,
+    PRIMARY KEY (guild_id, user_id, action, subject_id)
+  );
+  CREATE INDEX economy_cooldowns_expiry ON economy_cooldowns (expires_at);
+
+  CREATE TABLE pets (
+    guild_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    rank INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    level INTEGER NOT NULL DEFAULT 1,
+    xp INTEGER NOT NULL DEFAULT 0,
+    hunger INTEGER NOT NULL DEFAULT 100,
+    mood INTEGER NOT NULL DEFAULT 100,
+    updated_at INTEGER NOT NULL,
+    last_fed_at INTEGER NOT NULL DEFAULT 0,
+    last_played_at INTEGER NOT NULL DEFAULT 0,
+    last_collected_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (guild_id, user_id)
+  );
+
+  CREATE TABLE companies (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    name_key TEXT NOT NULL,
+    ceo_id TEXT NOT NULL,
+    balance INTEGER NOT NULL DEFAULT 0,
+    level INTEGER NOT NULL DEFAULT 1,
+    xp INTEGER NOT NULL DEFAULT 0,
+    last_work_at INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    UNIQUE (guild_id, name_key)
+  );
+  CREATE TABLE company_members (
+    guild_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN ('ceo', 'employee')),
+    joined_at INTEGER NOT NULL,
+    PRIMARY KEY (guild_id, user_id)
+  );
+  CREATE INDEX company_members_company ON company_members (company_id);
+  CREATE TABLE company_invites (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+    guild_id TEXT NOT NULL,
+    target_user_id TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending'
+  );
+  CREATE INDEX company_invites_pending ON company_invites (guild_id, target_user_id, status);
+  `,
+  // +last ping : derniers messages qui ont mentionne un membre
+  `
+  CREATE TABLE pings (
+    guild_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    channel_id TEXT NOT NULL,
+    message_id TEXT NOT NULL,
+    author_id TEXT NOT NULL,
+    content TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (guild_id, user_id, message_id)
+  );
+  CREATE INDEX pings_user ON pings (guild_id, user_id, at);
+  `,
 ];

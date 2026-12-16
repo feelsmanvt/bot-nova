@@ -1,3 +1,4 @@
+import { botAvatar, botName } from "../bot/brand";
 import path from "node:path";
 import type { Server } from "node:http";
 import { ChannelType, type Client, type Guild } from "discord.js";
@@ -12,9 +13,13 @@ import { MODULE_GROUPS, modules } from "../bot/registry";
 import { registerExtraRoutes } from "./extraRoutes";
 import { CUSTOM_PAGES, MODULE_ICONS } from "./moduleIcons";
 import { runAutoSetup, SETUP_MODULES } from "./autoSetup";
+import { commandDocSections } from "./commandDocs";
 import { activitySince, relativeTime } from "../core/activity";
 import { listCases } from "../modules/moderation/service";
-import { authorizeUrl, canManageGuild, exchangeCode, inviteUrl, randomToken, requireLogin, verifyCsrf } from "./auth";
+import { countWebLogs, listWebLogs } from "../modules/logs/history";
+import { checkAltAtVerification } from "../modules/verification/altGuard";
+import { ABOUT_ME_MAX, ACTIVITY_TYPES, canEditStatus, getAboutMe, setAboutMe, currentStatus, getStatusSettings, parseStatusForm, saveStatusSettings, STATUS_LIMITS } from "../core/botStatus";
+import { authorizeUrl, canManageGuild, exchangeCode, hasModerationPermission, hasShopManagementPermission, inviteUrl, randomToken, requireLogin, verifyCsrf } from "./auth";
 import { conditionValue, parseAntinuke, parseAntiraid, parseAutomod, parseLogs, parseModeration, parseModules, parseVerification } from "./forms";
 import { getRaidState } from "../modules/antiraid/lockdown";
 import { deleteBackup, getBackup, listBackups, saveBackup } from "../modules/backups/snapshot";
@@ -100,17 +105,22 @@ interface NavItem {
 }
 
 /** Menu lateral : groupes de modules + pages transverses. */
-function navGroups(guildId: string): { title: string; items: NavItem[] }[] {
+export function navGroups(guildId: string, canManageShop = false): { title: string; items: NavItem[] }[] {
   const enabled = getGuildConfig(guildId).modules;
   const groups = MODULE_GROUPS.map((grp) => ({
     title: grp.title,
     items: grp.ids
-      .filter((id) => modules.some((m) => m.id === id))
+      .filter((id) => modules.some((m) => m.id === id) && id !== "logs")
       .map((id) => ({ id, name: moduleName(id), href: moduleHref(guildId, id), icon: MODULE_ICONS[id] ?? "i-grid", disabled: enabled[id] === false, toggle: true })),
   }));
+  const economyGroup = groups.find((group) => group.title === "Économie & jeux");
+  if (canManageShop && economyGroup) {
+    economyGroup.items.push({ id: "economy-shop", name: "Boutique", href: `/dashboard/${guildId}/economy/shop`, icon: "i-gift", disabled: false, toggle: false });
+  }
   groups.push({
     title: "Bot",
     items: [
+      { id: "logs", name: moduleName("logs"), href: `/dashboard/${guildId}/logs/history`, icon: MODULE_ICONS.logs, disabled: enabled.logs === false, toggle: true },
       { id: "appeals-list", name: "Appels reçus", href: `/dashboard/${guildId}/appeals`, icon: "i-inbox", disabled: enabled.appeals === false, toggle: false },
       { id: "messages", name: "Textes du bot", href: `/dashboard/${guildId}/messages`, icon: "i-pen", disabled: false, toggle: false },
       { id: "embeds", name: "Embeds", href: `/dashboard/${guildId}/embeds`, icon: "i-palette", disabled: false, toggle: false },
@@ -144,14 +154,39 @@ async function checkTurnstile(token: string, ip: string | undefined): Promise<bo
 }
 
 /**
- * Serveurs du bot visibles dans le dashboard : ceux que l'utilisateur gere (session OAuth2), et pour
- * un proprietaire du bot (OWNER_IDS), tous les serveurs ou se trouve Nocturne (debug).
+ * Serveurs du bot visibles dans le dashboard : ceux que l'utilisateur gere ou ou il peut administrer la boutique,
+ * et pour un proprietaire du bot (OWNER_IDS), tous les serveurs ou se trouve Nocturne (debug).
  * `ownerAccess` : serveur visible uniquement grace a l'acces proprietaire.
  */
-export function accessibleGuilds(client: Client, userId: string, sessionGuilds: { id: string }[]): { id: string; ownerAccess: boolean }[] {
-  const managed = new Set(sessionGuilds.map((g) => g.id).filter((id) => client.guilds.cache.has(id)));
-  if (!config.ownerIds.includes(userId)) return [...managed].map((id) => ({ id, ownerAccess: false }));
-  return [...client.guilds.cache.keys()].map((id) => ({ id, ownerAccess: !managed.has(id) }));
+export function accessibleGuilds(
+  client: Client,
+  userId: string,
+  sessionGuilds: { id: string; manageGuild?: boolean; canManageShop?: boolean }[],
+  animatorGuilds: Set<string> = new Set(),
+): { id: string; ownerAccess: boolean; shopOnly: boolean }[] {
+  const available = new Map(sessionGuilds.filter((guild) => guild.canManageShop !== false || animatorGuilds.has(guild.id)).filter((guild) => client.guilds.cache.has(guild.id)).map((guild) => [guild.id, guild]));
+  if (!config.ownerIds.includes(userId)) return [...available.values()].map((guild) => ({ id: guild.id, ownerAccess: false, shopOnly: guild.manageGuild === false }));
+  return [...client.guilds.cache.keys()].map((id) => ({ id, ownerAccess: !available.has(id), shopOnly: false }));
+}
+
+/** Roles choisis dans le panel (module Economie) qui donnent acces a la boutique, ex : Animateurs. */
+export function shopManagerRoles(guildId: string): string[] {
+  const economy = getGuildConfig(guildId).economy as { shopManagerRoleIds?: string[] } | undefined;
+  return economy?.shopManagerRoleIds ?? [];
+}
+
+/** Serveurs ou ce membre n'a pas de permission mais a un role « gère la boutique ». */
+async function animatorGuildsOf(client: Client, userId: string, sessionGuilds: { id: string; canManageShop?: boolean }[]): Promise<Set<string>> {
+  const result = new Set<string>();
+  for (const sg of sessionGuilds) {
+    if (sg.canManageShop) continue;
+    const guild = client.guilds.cache.get(sg.id);
+    const roles = guild ? shopManagerRoles(guild.id) : [];
+    if (!guild || !roles.length) continue;
+    const member = await guild.members.fetch(userId).catch(() => null);
+    if (member && roles.some((id) => member.roles.cache.has(id))) result.add(guild.id);
+  }
+  return result;
 }
 
 function textChannels(guild: Guild) {
@@ -172,7 +207,8 @@ export function createApp(client: Client): express.Express {
   // Version dans le chemin (et non en ?v=) : le cache Cloudflare de la zone ignore les parametres d'URL.
   app.use("/public/v/:version", express.static(path.join(webRoot, "public"), { maxAge: "30d", immutable: true }));
   app.use("/public", express.static(path.join(webRoot, "public"), { maxAge: "7d" }));
-  app.use(express.urlencoded({ extended: true, limit: "100kb" }));
+  // Le quiz peut compter des centaines de questions (7 champs chacune) : limites plus larges que par defaut.
+  app.use(express.urlencoded({ extended: true, limit: "1mb", parameterLimit: 10_000 }));
   app.use(
     cookieSession({
       name: "nocturne_session",
@@ -189,8 +225,11 @@ export function createApp(client: Client): express.Express {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "same-origin");
     res.locals.user = req.session?.user ?? null;
+    res.locals.canEditStatus = !!req.session?.user && canEditStatus(req.session.user.id);
     res.locals.csrf = req.session?.csrf ?? "";
-    res.locals.botName = client.user?.username ?? "Nocturne";
+    // Nom et photo du compte Discord du bot, lus a chaque page : suivent les changements de profil.
+    res.locals.botName = botName();
+    res.locals.botAvatarUrl = botAvatar;
     res.locals.botOnline = client.isReady();
     // Change a chaque demarrage : le navigateur recharge le CSS apres une mise a jour.
     res.locals.assetVersion = ASSET_VERSION;
@@ -200,7 +239,9 @@ export function createApp(client: Client): express.Express {
   app.use(verifyCsrf);
 
   // ---- Public ----
-  app.get("/", (_req, res) => res.render("home", { title: "Nocturne", inviteUrl: inviteUrl(), guildCount: client.guilds.cache.size }));
+  app.get("/", (_req, res) => res.render("home", { title: botName(), inviteUrl: inviteUrl(), guildCount: client.guilds.cache.size }));
+  // Page publique : a quoi sert chaque commande, avec des exemples.
+  app.get("/docs", (_req, res) => res.render("docs", { title: `Commandes de ${botName()}`, sections: commandDocSections() }));
   app.get("/health", (_req, res) => res.json({ ok: true, discord: client.isReady(), ping: client.ws.ping }));
 
   // ---- OAuth2 ----
@@ -218,7 +259,8 @@ export function createApp(client: Client): express.Express {
       const { user, guilds } = await exchangeCode(code);
       const returnTo = req.session.returnTo;
       req.session.user = user;
-      req.session.guilds = guilds;
+      // Seulement les serveurs ou le bot est present : le cookie de session reste petit.
+      req.session.guilds = guilds.filter((g) => client.guilds.cache.has(g.id));
       req.session.oauthState = undefined;
       req.session.returnTo = undefined;
       res.redirect(returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//") ? returnTo : "/dashboard");
@@ -234,17 +276,54 @@ export function createApp(client: Client): express.Express {
 
   // ---- Dashboard ----
   // Seuls les serveurs ou Nocturne est deja present (bot prive : pas de liste d'invitations).
-  app.get("/dashboard", requireLogin, (req, res) => {
-    const guilds = accessibleGuilds(client, req.session!.user!.id, req.session!.guilds ?? [])
+  app.get("/dashboard", requireLogin, async (req, res) => {
+    const sessionGuilds = req.session!.guilds ?? [];
+    const animators = await animatorGuildsOf(client, req.session!.user!.id, sessionGuilds);
+    const guilds = accessibleGuilds(client, req.session!.user!.id, sessionGuilds, animators)
       .map((g) => {
         const live = client.guilds.cache.get(g.id)!;
         const enabled = Object.values(getGuildConfig(g.id).modules).filter(Boolean).length;
-        return { id: g.id, name: live.name, iconUrl: live.iconURL({ size: 128 }), members: live.memberCount, enabled, ownerAccess: g.ownerAccess };
+        return { id: g.id, name: live.name, iconUrl: live.iconURL({ size: 128 }), members: live.memberCount, enabled, ownerAccess: g.ownerAccess, shopOnly: g.shopOnly };
       })
       .sort((a, b) => a.name.localeCompare(b.name));
     // Si le bot est present en un seul exemplaire, on ouvre directement son dashboard.
-    if (guilds.length === 1 && req.query.liste !== "1") return res.redirect(`/dashboard/${guilds[0].id}`);
+    if (guilds.length === 1 && req.query.liste !== "1") return res.redirect(guilds[0].shopOnly ? `/dashboard/${guilds[0].id}/economy/shop` : `/dashboard/${guilds[0].id}`);
     res.render("dashboard", { title: "Mes serveurs", guilds });
+  });
+
+  // ---- Statut du bot (proprietaires du bot et STATUS_EDITOR_IDS) ----
+  const requireBotOwner = (req: Request, res: Response, next: NextFunction) => {
+    if (canEditStatus(req.session!.user!.id)) return next();
+    res.status(403).render("error", { title: "Accès refusé", message: `Seuls les propriétaires de ${botName()} peuvent changer son statut.` });
+  };
+  app.get("/statut", requireLogin, requireBotOwner, async (req, res, next) => {
+    try {
+      res.render("status", {
+        title: "Statut du bot",
+        activities: ACTIVITY_TYPES,
+        settings: getStatusSettings(),
+        current: currentStatus(),
+        limits: STATUS_LIMITS,
+        aboutMe: await getAboutMe(client),
+        aboutMax: ABOUT_ME_MAX,
+        saved: req.query.saved === "1",
+        error: typeof req.query.erreur === "string" ? req.query.erreur : null,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+  app.post("/statut", requireLogin, requireBotOwner, (req, res) => {
+    saveStatusSettings(client, parseStatusForm(req.body as Record<string, unknown>));
+    res.redirect("/statut?saved=1");
+  });
+  app.post("/statut/apropos", requireLogin, requireBotOwner, async (req, res, next) => {
+    try {
+      const error = await setAboutMe(client, String((req.body as Record<string, unknown>).aboutMe ?? ""));
+      res.redirect(error ? `/statut?erreur=${encodeURIComponent(error)}` : "/statut?saved=1");
+    } catch (err) {
+      next(err);
+    }
   });
 
   const guildRouter = express.Router({ mergeParams: true });
@@ -252,21 +331,33 @@ export function createApp(client: Client): express.Express {
     // Express 4 n'attrape pas les erreurs async : sans ce try, une exception laissait la page charger a l'infini.
     try {
       const guild = client.guilds.cache.get(req.params.guildId);
-      if (!guild) return res.status(404).render("error", { title: "Serveur introuvable", message: "Nocturne n'est pas sur ce serveur." });
-      if (!(await canManageGuild(client, req.session!.user!.id, guild.id))) {
-        return res.status(403).render("error", { title: "Accès refusé", message: "Il faut la permission « Gérer le serveur » pour configurer Nocturne ici." });
+      if (!guild) return res.status(404).render("error", { title: "Serveur introuvable", message: `${botName()} n'est pas sur ce serveur.` });
+      const userId = req.session!.user!.id;
+      const canManage = await canManageGuild(client, userId, guild.id);
+      const member = canManage ? null : await guild.members.fetch(userId).catch(() => null);
+      const moderationAccess = !!member && hasModerationPermission(member.permissions);
+      const shopRoles = shopManagerRoles(guild.id);
+      const canManageShop = canManage || (!!member && (hasShopManagementPermission(member.permissions) || shopRoles.some((id) => member.roles.cache.has(id))));
+      const canViewLogs = req.path === "/logs/history" && (canManage || moderationAccess);
+      if (!canManage && !canViewLogs && !canManageShop) {
+        return res.status(403).render("error", { title: "Accès refusé", message: `Il faut la permission « Gérer le serveur » pour configurer ${botName()} ici.` });
       }
       res.locals.guild = { id: guild.id, name: guild.name, iconUrl: guild.iconURL({ size: 128 }) };
+      res.locals.canManageGuild = canManage;
+      res.locals.canManageShop = canManageShop;
       res.locals.config = getGuildConfig(guild.id);
       res.locals.saved = req.query.saved === "1";
-      res.locals.navGroups = navGroups(guild.id);
+      const groups = navGroups(guild.id, canManageShop);
+      res.locals.navGroups = canManage
+        ? groups
+        : groups.map((group) => ({ ...group, items: group.items.filter((item) => item.id === "logs" || item.id === "economy-shop") })).filter((group) => group.items.length > 0);
       res.locals.setupModules = [...SETUP_MODULES];
       // Couleurs des roles pour les pastilles du selecteur (picker.js).
       res.locals.roleColors = Object.fromEntries(guild.roles.cache.map((r) => [r.id, r.color]));
       // Selecteur de serveur de la barre du haut : serveurs geres ou Nocturne est present.
-      res.locals.userGuilds = accessibleGuilds(client, req.session!.user!.id, req.session!.guilds ?? []).map((sg) => {
+      res.locals.userGuilds = accessibleGuilds(client, req.session!.user!.id, req.session!.guilds ?? [], await animatorGuildsOf(client, userId, req.session!.guilds ?? [])).map((sg) => {
         const live = client.guilds.cache.get(sg.id)!;
-        return { id: live.id, name: live.name, iconUrl: live.iconURL({ size: 64 }) };
+        return { id: live.id, name: live.name, iconUrl: live.iconURL({ size: 64 }), shopOnly: sg.shopOnly };
       });
       res.locals.discordGuild = guild;
       next();
@@ -305,7 +396,7 @@ export function createApp(client: Client): express.Express {
       users: client.guilds.cache.reduce((n, gg) => n + gg.memberCount, 0),
       latency: Math.max(0, Math.round(client.ws.ping)),
       uptime: uptimeText(process.uptime()),
-      tag: client.user?.tag ?? "Nocturne",
+      tag: client.user?.tag ?? botName(),
     };
     const activity = activitySince(guild.id, 0, 8)
       .reverse()
@@ -339,7 +430,7 @@ export function createApp(client: Client): express.Express {
       res.json({ ok: true, report: await runAutoSetup(guild, req.params.moduleId) });
     } catch (err) {
       logger.warn(`Configuration automatique ${req.params.moduleId} :`, (err as Error).message);
-      res.status(500).json({ ok: false, error: `Discord a refusé une action : ${(err as Error).message}. Vérifie que Nocturne a les permissions « Gérer les salons » et « Gérer les rôles ».` });
+      res.status(500).json({ ok: false, error: `Discord a refusé une action : ${(err as Error).message}. Vérifie que ${botName()} a les permissions « Gérer les salons » et « Gérer les rôles ».` });
     }
   });
 
@@ -368,6 +459,32 @@ export function createApp(client: Client): express.Express {
 
   guildRouter.get("/logs", (req, res) => {
     res.render("guild/logs", { title: "Logs", active: "logs", channels: textChannels(g(req, res)), categories: LOG_CATEGORIES });
+  });
+  guildRouter.get("/logs/history", (req, res) => {
+    const guild = g(req, res);
+    const category = LOG_CATEGORIES.find((item) => item === req.query.category);
+    const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 100) : "";
+    const requestedPage = Number(req.query.page);
+    const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+    const pageSize = 50;
+    const total = countWebLogs(guild.id, category, search);
+    const pages = Math.max(1, Math.ceil(total / pageSize));
+    const currentPage = Math.min(page, pages);
+    const entries = listWebLogs(guild.id, pageSize, (currentPage - 1) * pageSize, category, search).map((entry) => ({
+      ...entry,
+      date: new Date(entry.createdAt).toLocaleString("fr-FR"),
+    }));
+    res.render("guild/log-history", {
+      title: "Historique des logs",
+      active: "logs",
+      entries,
+      categories: LOG_CATEGORIES,
+      category,
+      search,
+      page: currentPage,
+      pages,
+      total,
+    });
   });
   guildRouter.post("/logs", (req, res) => {
     const guild = g(req, res);
@@ -449,7 +566,8 @@ export function createApp(client: Client): express.Express {
     if (!data || !guild || data.guildId !== guild.id) {
       return res.status(400).render("error", { title: "Lien invalide", message: "Ce lien de vérification a expiré ou n'est pas valide. Reclique sur « Me vérifier » dans Discord." });
     }
-    res.render("verify", { title: "Vérification", guild: { name: guild.name, iconUrl: guild.iconURL({ size: 128 }) }, token, siteKey: config.turnstile.siteKey, done: null });
+    const v = getGuildConfig(guild.id).verification;
+    res.render("verify", { title: "Vérification", guild: { name: guild.name, iconUrl: guild.iconURL({ size: 128 }) }, token, siteKey: config.turnstile.siteKey, done: null, ipNotice: v.blockAlts !== false });
   });
   app.post("/verify/:guildId", async (req, res) => {
     const token = String(req.body.t ?? "");
@@ -458,11 +576,12 @@ export function createApp(client: Client): express.Express {
     if (!data || !guild || data.guildId !== guild.id) {
       return res.status(400).render("error", { title: "Lien invalide", message: "Ce lien de vérification a expiré ou n'est pas valide." });
     }
-    const view = { title: "Vérification", guild: { name: guild.name, iconUrl: guild.iconURL({ size: 128 }) }, token, siteKey: config.turnstile.siteKey };
+    const view = { title: "Vérification", guild: { name: guild.name, iconUrl: guild.iconURL({ size: 128 }) }, token, siteKey: config.turnstile.siteKey, ipNotice: getGuildConfig(guild.id).verification.blockAlts !== false };
     const ip = (req.headers["cf-connecting-ip"] as string | undefined) ?? req.ip;
     if (!(await checkTurnstile(String(req.body["cf-turnstile-response"] ?? ""), ip))) {
       return res.status(400).render("verify", { ...view, done: "captcha" });
     }
+    if (await checkAltAtVerification(guild, data.userId, ip)) return res.status(403).render("verify", { ...view, done: "alt" });
     const result = await grantVerification(guild, data.userId);
     res.render("verify", { ...view, done: result });
   });

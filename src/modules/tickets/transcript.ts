@@ -1,5 +1,6 @@
 /** Generation du transcript HTML d'un ticket (autonome : CSS integre, DA Nocturne). */
 
+import { botName } from "../../bot/brand";
 export interface TranscriptMessage {
   authorName: string;
   authorAvatar: string;
@@ -91,6 +92,6 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
 <header><h1>Ticket #${meta.ticketNumber} · ${escapeHtml(meta.category)}</h1>
 <div class="info"><span>${escapeHtml(meta.guildName)}</span><span>Ouvert par ${escapeHtml(meta.ownerName)} le ${date(meta.openedAt)}</span><span>Fermé par ${escapeHtml(meta.closedBy)} le ${date(meta.closedAt)}</span><span>${messages.length} message(s)</span></div></header>
 <main>${answers}${body || '<p class="info">Aucun message.</p>'}</main>
-<footer>Transcript généré par Nocturne</footer>
+<footer>Transcript généré par ${escapeHtml(botName())}</footer>
 </body></html>`;
 }

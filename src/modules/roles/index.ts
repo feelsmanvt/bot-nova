@@ -39,7 +39,7 @@ registerStrings({
     "roles.removed": "Rôle {role} retiré.",
     "roles.updated": "Tes rôles ont été mis à jour.",
     "roles.error.notAllowed": "Ce rôle ne fait pas partie du panneau.",
-    "roles.error.tooHigh": "Le rôle {role} est au-dessus de Nocturne : impossible de le gérer.",
+    "roles.error.tooHigh": "Le rôle {role} est au-dessus de {bot} : impossible de le gérer.",
     "roles.error.noRoles": "Indique au moins un rôle valide.",
     "roles.error.message": "Message introuvable dans ce salon.",
     "roles.panel.sent": "Panneau de rôles publié dans {channel}.",
@@ -56,7 +56,7 @@ registerStrings({
     "roles.removed": "Role {role} removed.",
     "roles.updated": "Your roles have been updated.",
     "roles.error.notAllowed": "This role is not part of the panel.",
-    "roles.error.tooHigh": "Role {role} is above Nocturne: it cannot be managed.",
+    "roles.error.tooHigh": "Role {role} is above {bot}: it cannot be managed.",
     "roles.error.noRoles": "Provide at least one valid role.",
     "roles.error.message": "Message not found in this channel.",
     "roles.panel.sent": "Role panel posted in {channel}.",
@@ -73,7 +73,7 @@ registerStrings({
     "roles.removed": "Rol {role} retirado.",
     "roles.updated": "Tus roles se han actualizado.",
     "roles.error.notAllowed": "Este rol no forma parte del panel.",
-    "roles.error.tooHigh": "El rol {role} está por encima de Nocturne: no se puede gestionar.",
+    "roles.error.tooHigh": "El rol {role} está por encima de {bot}: no se puede gestionar.",
     "roles.error.noRoles": "Indica al menos un rol válido.",
     "roles.error.message": "Mensaje no encontrado en este canal.",
     "roles.panel.sent": "Panel de roles publicado en {channel}.",
@@ -264,7 +264,7 @@ export const rolesModule: BotModule = {
   components: [component],
   settings: {
     title: "Rôles",
-    description: "<a class=\"btn small\" href=\"../roles-panels\">Gérer les panneaux de rôles</a> Boutons, menu ou réactions, avec texte et image par rôle. Aussi en commande : <code>/roles panneau</code>, <code>/roles reaction</code>. Ici : rôles automatiques et persistants.",
+    description: "<a class=\"btn small\" href=\"../roles-panels\">Gérer les panneaux de rôles</a> Boutons, menu ou réactions, avec texte et image par rôle. Aussi en commande : <code>+roles panneau</code>, <code>+roles reaction</code>. Ici : rôles automatiques et persistants.",
     fields: [
       {
         key: "autoroles",

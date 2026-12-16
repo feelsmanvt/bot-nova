@@ -20,7 +20,7 @@
   }
 
   function label(option) {
-    return option.text.trim().replace(/^[@#]/, "").replace(/\s*\(au-dessus de Nocturne\)$/, "");
+    return option.text.trim().replace(/^[@#]/, "").replace(/\s*\(au-dessus de [^)]*\)$/, "");
   }
 
   function el(tag, cls, text) {
@@ -142,7 +142,7 @@
         li.setAttribute("role", "option");
         li.appendChild(marker(kind, o.value));
         li.appendChild(el("span", "pk-name", label(o)));
-        if (o.disabled) li.appendChild(el("span", "pk-note", "au-dessus de Nocturne"));
+        if (o.disabled) li.appendChild(el("span", "pk-note", "au-dessus du bot"));
         li.addEventListener("mousedown", function (e) { e.preventDefault(); pick(o); });
         list.appendChild(li);
       });
