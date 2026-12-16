@@ -14,6 +14,7 @@ import { defineEvent, type Command } from "../../bot/types";
 import { embedCommand, embedModal } from "./embedCommand";
 import { newsButtons, newsCommand } from "./newsCommand";
 import { handlePrefixMessage, prefixModalButton } from "../../bot/prefix";
+import { aideCommand as aide, aideComponents } from "./helpMenu";
 import { onAfkMessage, utilityCommands } from "./utilityCommands";
 import { roleCommands, setupRoleTimers } from "./roleCommands";
 import { emojiCommand } from "./emojiCommand";
@@ -30,75 +31,6 @@ const ping: Command = {
       embeds: [embed().setDescription(ctx.t("core.ping", { ws: Math.round(interaction.client.ws.ping) }))],
       flags: MessageFlags.Ephemeral,
     });
-  },
-};
-
-const PET_COMMANDS = ["pets-shop", "adopter", "renommer-animal", "pets", "feed", "play", "recolter", "inv"];
-const RISK_COMMANDS = ["rob", "robbank", "kill"];
-
-const aide: Command = {
-  module: "core",
-  data: new SlashCommandBuilder()
-    .setName("aide")
-    .setDescription("Recevoir en message privé l’aide et la documentation des commandes")
-    .addStringOption((option) =>
-      option
-        .setName("type")
-        .setDescription("Catégorie à consulter")
-        .addChoices(
-          { name: "Tout", value: "tout" },
-          { name: "Économie", value: "economie" },
-          { name: "Animaux", value: "pets" },
-          { name: "Actions risquées", value: "risque" },
-          { name: "Entreprises", value: "entreprise" },
-          { name: "Modération", value: "moderation" },
-          { name: "Communauté", value: "communaute" },
-        ),
-    ),
-  async execute(interaction, ctx) {
-    const selected = interaction.options.getString("type") ?? "tout";
-    const { COMMAND_DOCS } = await import("../../web/commandDocs");
-    const lines: string[] = [];
-    const commandEntries = [...commands.entries()];
-    if (selected === "tout") {
-      const priority = (name: string, module: string) => {
-        if (PET_COMMANDS.includes(name)) return 1;
-        if (RISK_COMMANDS.includes(name)) return 2;
-        if (name.startsWith("ent-")) return 3;
-        if (module === "economy" || module === "games") return 0;
-        return 4;
-      };
-      commandEntries.sort(([nameA, commandA], [nameB, commandB]) => priority(nameA, commandA.module) - priority(nameB, commandB.module));
-    }
-    for (const [name, command] of commandEntries) {
-      if (selected === "economie" && (command.module !== "economy" && command.module !== "games" || PET_COMMANDS.includes(name) || RISK_COMMANDS.includes(name) || name.startsWith("ent-"))) continue;
-      if (selected === "pets" && !PET_COMMANDS.includes(name)) continue;
-      if (selected === "risque" && !RISK_COMMANDS.includes(name)) continue;
-      if (selected === "entreprise" && !name.startsWith("ent-")) continue;
-      if (selected === "moderation" && command.module !== "moderation") continue;
-      if (selected === "communaute" && !["levels", "bump", "giveaways", "quests", "polls", "trivia", "customcommands", "autoreact", "scheduled", "analytics"].includes(command.module)) continue;
-      const doc = COMMAND_DOCS[name];
-      if (!doc) continue;
-      const examples = doc.ex.map(([example, description]) => `• \`${example}\` — ${description}`).join("\n");
-      lines.push(`**+${name}** — ${doc.use}${examples ? `\n${examples}` : ""}${doc.note ? `\nℹ️ ${doc.note}` : ""}${doc.who ? `\nPermission : ${doc.who}` : ""}`);
-    }
-    if (!lines.length) return interaction.reply({ embeds: [errorEmbed("Catégorie inconnue ou sans commande.")], flags: MessageFlags.Ephemeral });
-    const chunks: string[] = [];
-    let chunk = `Aide ${selected === "tout" ? "complète" : `— ${selected}`} de ${interaction.client.user.username}\n\n`;
-    for (const line of lines) {
-      if (chunk.length + line.length + 2 > 1800) {
-        chunks.push(chunk);
-        chunk = "";
-      }
-      chunk += `${line}\n\n`;
-    }
-    if (chunk.trim()) chunks.push(chunk);
-    try {
-      for (const part of chunks) await interaction.user.send({ content: part, allowedMentions: { parse: [] } });
-    } catch (error) {
-      return interaction.reply({ embeds: [errorEmbed(`Je n’ai pas pu t’envoyer l’aide en MP. Vérifie que tes messages privés sont ouverts. (${(error as Error).message})`)], flags: MessageFlags.Ephemeral });
-    }
-    await interaction.reply({ embeds: [successEmbed(`Je t’ai envoyé ${chunks.length} message(s) d’aide en privé.`)], flags: MessageFlags.Ephemeral });
   },
 };
 
@@ -181,7 +113,7 @@ export const coreModule: BotModule = {
   toggleable: false,
   commands: [ping, aide, tutoriel, langue, dashboard, ...utilityCommands, ...historyCommands, ...roleCommands, emojiCommand, ...stickerCommands, soundboardCommand, embedCommand, newsCommand],
   setup: setupRoleTimers,
-  components: [embedModal, newsButtons, prefixModalButton, ...historyComponents],
+  components: [embedModal, newsButtons, prefixModalButton, aideComponents, ...historyComponents],
   events: [
     ...historyEvents,
     defineEvent({
