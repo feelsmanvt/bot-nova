@@ -16,6 +16,9 @@ import { parseEmbedsForm } from "./embedsForm";
 import type { RolesConfig } from "../modules/roles";
 import { PANEL_LIMITS, parsePanel, publishPanel, type RolePanel } from "../modules/roles/panels";
 import { displayValue, parseFields, type GuildOptions } from "./schema";
+import { parseShopItems } from "./shopForm";
+import type { ShopItem } from "../modules/economy";
+import { formatDuration } from "../core/duration";
 
 /** Salons, categories, vocaux et roles du serveur pour les formulaires generes. */
 export function guildOptions(guild: Guild): GuildOptions {
@@ -34,6 +37,65 @@ export function guildOptions(guild: Guild): GuildOptions {
 const guildOf = (res: Response): Guild => res.locals.discordGuild as Guild;
 
 export function registerExtraRoutes(app: express.Express, guildRouter: express.Router, client: Client): void {
+  const shopView = (guild: Guild, shopItems: ShopItem[], error = "") => ({
+    title: "Boutique de l’économie",
+    active: "economy-shop",
+    shopItems,
+    roles: [...guild.roles.cache.values()]
+      .filter((role) => role.id !== guild.id && !role.managed)
+      .sort((a, b) => b.position - a.position)
+      .map((role) => ({ id: role.id, name: role.name, editable: role.editable })),
+    formatDuration,
+    error,
+  });
+  guildRouter.get("/economy/shop", (_req, res) => {
+    const guild = guildOf(res);
+    const economy = getGuildConfig(guild.id).economy as { shop?: ShopItem[] } | undefined;
+    res.render("guild/shop", shopView(guild, economy?.shop ?? [], String(res.req.query.erreur ?? "")));
+  });
+  guildRouter.post("/economy/shop", (req, res) => {
+    const guild = guildOf(res);
+    const currentConfig = getGuildConfig(guild.id);
+    const economy = (currentConfig.economy ?? {}) as Record<string, unknown> & { shop?: ShopItem[] };
+    const currentItems = economy.shop ?? [];
+    const editableRoleIds = new Set([...guild.roles.cache.values()].filter((role) => role.editable).map((role) => role.id));
+
+    if (typeof req.body.deleteId === "string" && req.body.deleteId) {
+      const next = currentItems.filter((item) => item.id !== req.body.deleteId);
+      if (next.length === currentItems.length) {
+        return res.status(400).render("guild/shop", shopView(guild, currentItems, "Article introuvable; aucune modification n’a été enregistrée."));
+      }
+      replaceGuildConfigSection(guild.id, "economy", { ...economy, shop: next });
+      return res.redirect(`/dashboard/${guild.id}/economy/shop?saved=1`);
+    }
+
+    const submitted = req.body.action === "add" ? [req.body.newItem] : req.body.items;
+    const parsed = parseShopItems(submitted, editableRoleIds);
+    if (parsed.error || !parsed.items) {
+      return res.status(400).render("guild/shop", shopView(guild, currentItems, parsed.error ?? "Les articles soumis sont invalides."));
+    }
+    const next = req.body.action === "add" ? [...currentItems, ...parsed.items] : parsed.items;
+    const uniqueIds = new Set<string>();
+    const uniqueNames = new Set<string>();
+    if (next.length > 50) {
+      return res.status(400).render("guild/shop", shopView(guild, currentItems, "La boutique ne peut pas contenir plus de 50 articles."));
+    }
+    for (const item of next) {
+      const key = item.id.toLowerCase();
+      if (uniqueIds.has(key)) {
+        return res.status(400).render("guild/shop", shopView(guild, currentItems, `L’identifiant « ${item.id} » est utilisé plusieurs fois.`));
+      }
+      const nameKey = item.name.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+      if (uniqueNames.has(nameKey)) {
+        return res.status(400).render("guild/shop", shopView(guild, currentItems, `Le nom « ${item.name} » est utilisé plusieurs fois.`));
+      }
+      uniqueIds.add(key);
+      uniqueNames.add(nameKey);
+    }
+    replaceGuildConfigSection(guild.id, "economy", { ...economy, shop: next });
+    res.redirect(`/dashboard/${guild.id}/economy/shop?saved=1`);
+  });
+
   // ---- Reglages generes depuis le schema du module ----
   guildRouter.get("/m/:moduleId", (req: Request<{ moduleId: string }>, res) => {
     // Modules a page dediee (securite, logs...) : on renvoie vers leur vraie page plutot qu'une page vide.
@@ -64,7 +126,8 @@ export function registerExtraRoutes(app: express.Express, guildRouter: express.R
     if (!mod?.settings) return res.status(404).render("error", { title: "Module introuvable", message: "Ce module n'a pas de réglages." });
     const guild = guildOf(res);
     const current = (getGuildConfig(guild.id)[mod.id] ?? {}) as Record<string, unknown>;
-    replaceGuildConfigSection(guild.id, mod.id, { ...current, ...parseFields(mod.settings.fields, req.body, guildOptions(guild), current) });
+    const values = { ...current, ...parseFields(mod.settings.fields, req.body, guildOptions(guild), current) };
+    replaceGuildConfigSection(guild.id, mod.id, mod.settings.beforeSave ? mod.settings.beforeSave(values, guild) : values);
     res.redirect(`/dashboard/${guild.id}/m/${mod.id}?saved=1`);
   });
 
@@ -221,7 +284,7 @@ export function registerExtraRoutes(app: express.Express, guildRouter: express.R
       return {
         rank: i + 1,
         name: member?.displayName ?? "Membre parti",
-        avatar: member?.displayAvatarURL({ size: 64 }) ?? "/public/img/nocturne-64.png",
+        avatar: member?.displayAvatarURL({ size: 64 }) ?? "https://cdn.discordapp.com/embed/avatars/0.png",
         level: r.level,
         prestige: r.prestige,
         xp: r.xp,

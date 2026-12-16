@@ -1,0 +1,83 @@
+<%- include("partials/head") %>
+<%- include("partials/header") %>
+<style>
+  .docs-search { position: sticky; top: 0; z-index: 5; padding: 12px 0; background: var(--bg); }
+  .docs-search input { max-width: none; }
+  .docs-toc { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+  .docs-toc a { padding: 4px 11px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: 12.5px; text-decoration: none; }
+  .docs-toc a:hover { color: var(--text); border-color: var(--accent); }
+  .docs-section > h2 { margin: 34px 0 6px; }
+  .docs-module > h3 { margin: 22px 0 10px; color: var(--muted); font-size: 14px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .dcmd { scroll-margin-top: 70px; }
+  .dcmd h4 { margin: 0 0 4px; font-size: 17px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .dcmd h4 code { font-size: 15px; padding: 2px 8px; }
+  .dcmd .use { margin: 4px 0 12px; }
+  .dcmd dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; font-size: 13.5px; }
+  .dcmd dt { color: var(--faint); }
+  .dcmd dd { margin: 0; }
+  .dcmd dd code { white-space: pre-wrap; word-break: break-word; }
+  .dcmd .ex { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+  .dcmd .ex li { display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; }
+  .dcmd .ex li span { color: var(--muted); }
+  .dcmd .note { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+  .docs-empty { display: none; color: var(--muted); padding: 30px 0; }
+</style>
+<div class="page">
+  <div class="page-head">
+    <h1>Commandes de <%= botName %></h1>
+    <p class="subtitle">Toutes les commandes s'écrivent avec le préfixe <code>+</code> dans un salon du serveur. Entre crochets <code>[ ]</code> : facultatif ; entre chevrons <code>&lt; &gt;</code> : obligatoire. Un membre peut être donné par mention, ID ou nom.</p>
+  </div>
+
+  <div class="docs-search">
+    <input type="search" id="docs-q" placeholder="Rechercher une commande (ex : ban, emoji, sondage)…" autocomplete="off" />
+  </div>
+  <nav class="docs-toc">
+    <% sections.forEach(s => s.modules.forEach(m => { %><a href="#m-<%= m.id %>"><%= m.name %></a><% })) %>
+  </nav>
+
+  <% sections.forEach(section => { %>
+    <section class="docs-section">
+      <h2><%= section.title %></h2>
+      <% section.modules.forEach(mod => { %>
+        <div class="docs-module" id="m-<%= mod.id %>">
+          <h3><%= mod.name %></h3>
+          <% mod.commands.forEach(c => { %>
+            <article class="card dcmd" id="<%= c.name %>" data-search="<%= [c.name, c.description, c.use, ...c.usage, ...c.ex.map(e => e.join(' '))].join(' ').toLowerCase() %>">
+              <h4><code>+<%= c.name %></code> <span class="badge <%= c.permission === 'Tout le monde' ? 'on' : 'warn' %>"><%= c.permission %></span></h4>
+              <p class="use"><%= c.use %></p>
+              <dl>
+                <dt>Utilisation</dt>
+                <dd><% c.usage.forEach((u, i) => { %><code><%= u %></code><%= i < c.usage.length - 1 ? " " : "" %><% }) %></dd>
+                <% if (c.choices.length) { %>
+                  <dt>Valeurs</dt>
+                  <dd><%= c.choices.join(" · ") %></dd>
+                <% } %>
+                <% if (c.ex.length) { %>
+                  <dt>Exemples</dt>
+                  <dd><ul class="ex"><% c.ex.forEach(([cmd, what]) => { %><li><code><%= cmd %></code><span><%= what %></span></li><% }) %></ul></dd>
+                <% } %>
+              </dl>
+              <% if (c.note) { %><p class="note"><%= c.note %></p><% } %>
+            </article>
+          <% }) %>
+        </div>
+      <% }) %>
+    </section>
+  <% }) %>
+  <p class="docs-empty" id="docs-empty">Aucune commande ne correspond.</p>
+</div>
+<script>
+  (function () {
+    var input = document.getElementById("docs-q");
+    var cards = document.querySelectorAll(".dcmd");
+    input.addEventListener("input", function () {
+      var q = input.value.trim().toLowerCase().replace(/^\+/, "");
+      var shown = 0;
+      cards.forEach(function (c) { var ok = !q || c.getAttribute("data-search").indexOf(q) !== -1; c.style.display = ok ? "" : "none"; if (ok) shown++; });
+      document.querySelectorAll(".docs-module").forEach(function (m) { m.style.display = m.querySelector(".dcmd:not([style*='none'])") ? "" : "none"; });
+      document.querySelectorAll(".docs-section").forEach(function (s) { s.style.display = s.querySelector(".docs-module:not([style*='none'])") ? "" : "none"; });
+      document.getElementById("docs-empty").style.display = shown ? "none" : "block";
+    });
+  })();
+</script>
+<%- include("partials/footer") %>

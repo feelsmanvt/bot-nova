@@ -1,9 +1,11 @@
 <header class="site-header">
-  <a class="brand" href="/"><img src="/public/img/nocturne-64.png" alt="" /><span>Nocturne</span></a>
+  <a class="brand" href="/"><img src="<%= botAvatarUrl(64) %>" alt="" /><span><%= botName %></span></a>
   <nav class="site-nav">
     <a href="/#fonctions">Fonctions</a>
+    <a href="/docs">Commandes</a>
     <% if (user) { %>
       <a href="/dashboard">Mes serveurs</a>
+      <% if (typeof canEditStatus !== "undefined" && canEditStatus) { %><a href="/statut">Statut du bot</a><% } %>
       <a href="/logout" title="Déconnexion">
         <% if (user.avatar) { %><img class="avatar" src="https://cdn.discordapp.com/avatars/<%= user.id %>/<%= user.avatar %>.png?size=64" alt="" /><% } %>
         <%= user.username %>

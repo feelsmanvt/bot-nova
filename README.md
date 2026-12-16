@@ -1,6 +1,6 @@
 # Nocturne
 
-Bot Discord privé et personnalisé, avec dashboard web sur `https://nocturne.velox-panel.org`.
+Bot Discord privé et personnalisé, avec dashboard web sur `https://nova.velox-panel.org`.
 Le cahier des charges complet est dans [`cahier des charge.md`](cahier%20des%20charge.md).
 
 **Stack :** Node.js 22.13+ · TypeScript · discord.js v14 · SQLite intégré à Node (`node:sqlite`) · Express + EJS. Aucun service externe à installer.
@@ -9,13 +9,13 @@ Le cahier des charges complet est dans [`cahier des charge.md`](cahier%20des%20c
 
 1. **Developer Portal** (https://discord.com/developers/applications) :
    - Bot → activer les 3 *Privileged Gateway Intents* (Presence, Server Members, Message Content).
-   - OAuth2 → Redirects → ajouter `https://nocturne.velox-panel.org/api/auth/callback/discord`.
+   - OAuth2 → Redirects → ajouter `https://nova.velox-panel.org/api/auth/callback/discord`.
 2. Copier `.env.example` en `.env` et remplir `DISCORD_TOKEN`, `CLIENT_ID`, `CLIENT_SECRET`, `DEV_GUILD_ID`, `OWNER_IDS` et `SESSION_SECRET` (32 caractères minimum). Optionnel : `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` pour la vérification web.
 3. Tunnel Cloudflare dédié (une seule fois) : `powershell -ExecutionPolicy Bypass -File cloudflare\setup-tunnel.ps1`
-   (crée le tunnel `nocturne` et la route DNS `nocturne.velox-panel.org → localhost:3050`). `start-tunnel.bat` le lance aussi automatiquement s'il manque.
-4. Lancer `start-nocturne.bat` (ou `lancer-tous.bat`, qui démarre le bot et son tunnel).
+   (crée le tunnel `nocturne` et la route DNS `nova.velox-panel.org → localhost:3050`). `start-tunnel.bat` le lance aussi automatiquement s'il manque.
+4. Lancer `start-nova.bat` (ou `lancer-tous.bat`, qui démarre le bot et son tunnel).
 
-`start-nocturne.bat` vérifie Node.js, se met à jour depuis `main` sur GitHub (seulement si la copie locale est propre et sur `main`), réinstalle les dépendances si `package-lock.json` a changé, recompile et redéploie les commandes slash si le code a changé, puis relance le bot automatiquement en cas d'arrêt. `NOCTURNE_NO_UPDATE=1` désactive la mise à jour automatique.
+`start-nova.bat` vérifie Node.js, se met à jour depuis `main` sur GitHub (seulement si la copie locale est propre et sur `main`), réinstalle les dépendances si `package-lock.json` a changé, recompile et redéploie les commandes slash si le code a changé, puis relance le bot automatiquement en cas d'arrêt. `NOCTURNE_NO_UPDATE=1` désactive la mise à jour automatique.
 
 ## Développement
 

@@ -8,7 +8,8 @@
  * Une seule accroche : MessagePayload.resolveBody, par ou passe tout message envoye par discord.js
  * (salon, interaction, webhook d'interaction). Les modules n'ont rien a changer.
  */
-import { MessagePayload, type APIEmbed, type Interaction } from "discord.js";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { MessagePayload, type APIEmbed, type Interaction, type User } from "discord.js";
 import { getGuildConfig, type EmbedOverride, type EmbedsConfig } from "../core/guildConfig";
 import { logger } from "../core/logger";
 import { COLORS } from "./embeds";
@@ -47,7 +48,7 @@ export function fillTemplate(template: string, original: { title?: string; descr
     .replace(/\{user\.avatar\}/g, ctx.user?.avatarUrl ?? "")
     .replace(/\{server\}/g, ctx.server?.name ?? "")
     .replace(/\{server\.icon\}/g, ctx.server?.iconUrl ?? "")
-    .replace(/\{command\}/g, ctx.command ? `/${ctx.command}` : "");
+    .replace(/\{command\}/g, ctx.command ? `+${ctx.command}` : "");
 }
 
 /** Une URL d'image n'est gardee que si elle est en https (apres remplacement des variables). */
@@ -89,6 +90,10 @@ export function styleEmbed(source: APIEmbed, cfg: EmbedsConfig, ctx: StyleContex
 
 // ---- Accroche discord.js ----
 
+/** Commande a prefixe en cours : ses messages passent par le salon, pas par une interaction. */
+const prefixRun = new AsyncLocalStorage<{ command: string; user: User }>();
+
+
 /** Interactions recentes, retrouvees par jeton : followUp et editReply passent par un webhook sans serveur. */
 const byToken = new Map<string, { ctx: StyleContext; expires: number }>();
 const TOKEN_TTL = 15 * 60 * 1000;
@@ -112,6 +117,11 @@ function contextOfInteraction(interaction: Interaction): StyleContext | null {
   };
 }
 
+/** Execute une commande a prefixe : ses reponses recoivent le style de cette commande. */
+export function runWithStyle<T>(run: { command: string; user: User }, fn: () => T): T {
+  return prefixRun.run(run, fn);
+}
+
 /** A appeler a chaque interaction recue (avant de la traiter). */
 export function trackInteraction(interaction: Interaction): void {
   const ctx = contextOfInteraction(interaction);
@@ -131,7 +141,10 @@ function contextOfTarget(target: unknown): StyleContext | null {
   const guild = t?.guild ?? null;
   const guildId = t?.guildId ?? guild?.id ?? null;
   if (!guildId) return null;
-  return { guildId, server: guild ? { name: guild.name, iconUrl: guild.iconURL({ size: 256 }) } : undefined };
+  const server = guild ? { name: guild.name, iconUrl: guild.iconURL({ size: 256 }) } : undefined;
+  const run = prefixRun.getStore();
+  if (run) return { guildId, server, command: run.command, user: { id: run.user.id, username: run.user.username, avatarUrl: run.user.displayAvatarURL({ size: 256 }) } };
+  return { guildId, server };
 }
 
 let installed = false;

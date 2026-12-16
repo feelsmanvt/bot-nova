@@ -112,6 +112,16 @@ export function deactivateCase(guildId: string, caseNumber: number): boolean {
   return Number(result.changes) > 0;
 }
 
+/**
+ * Avertissement a retirer pour +unwarn : le dossier demande s'il s'agit bien d'un avertissement actif
+ * de ce membre, sinon son avertissement actif le plus recent.
+ */
+export function warnToRemove(cases: ModCase[], userId: string, caseNumber: number | null): ModCase | null {
+  const warns = cases.filter((c) => c.type === "warn" && c.userId === userId && c.active);
+  if (caseNumber !== null) return warns.find((c) => c.caseNumber === caseNumber) ?? null;
+  return warns.sort((a, b) => b.caseNumber - a.caseNumber)[0] ?? null;
+}
+
 /** Total des points de strike encore valides pour un membre. */
 export function activeStrikePoints(guildId: string, userId: string, expiryDays: number, now = Date.now()): number {
   const since = expiryDays > 0 ? now - expiryDays * 24 * 60 * 60 * 1000 : 0;

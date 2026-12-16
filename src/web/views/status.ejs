@@ -1,0 +1,58 @@
+<%- include("partials/head") %>
+<%- include("partials/header") %>
+<div class="page">
+  <div class="page-head">
+    <h1>Statut du bot</h1>
+    <p class="subtitle">Le texte affiché sous le nom de <%= botName %> dans la liste des membres, sur tous les serveurs.</p>
+  </div>
+  <% if (saved) { %><div class="notice"><svg class="i"><use href="#i-check"/></svg>Enregistré et appliqué.</div><% } %>
+  <% if (error) { %><div class="notice error-notice"><%= error %></div><% } %>
+
+  <div class="card">
+    <h2>En ce moment</h2>
+    <p><%= current || settings.statuses[0] %></p>
+  </div>
+
+  <form method="post" action="/statut" style="margin-top: 22px;">
+    <input type="hidden" name="_csrf" value="<%= csrf %>" />
+    <div class="card">
+      <h2>Réglages</h2>
+      <label for="activity">Affichage</label>
+      <select id="activity" name="activity">
+        <% Object.entries(activities).forEach(([key, a]) => { %>
+          <option value="<%= key %>" <%= settings.activity === key ? "selected" : "" %>><%= a.label %></option>
+        <% }) %>
+      </select>
+      <p class="hint">Exemple : « Joue à … » avec le statut <code>Nova</code> affiche « Joue à Nova » sous le nom du bot. Discord ne permet pas aux bots d'ajouter une image ni un bouton à leur activité.</p>
+
+      <label for="mode">Mode</label>
+      <select id="mode" name="mode">
+        <option value="fixed" <%= settings.mode === "fixed" ? "selected" : "" %>>Fixe : toujours le premier statut de la liste</option>
+        <option value="random" <%= settings.mode === "random" ? "selected" : "" %>>Aléatoire : un statut au hasard, changé régulièrement</option>
+      </select>
+
+      <label for="statuses">Statuts (un par ligne, <%= limits.maxStatuses %> au plus)</label>
+      <textarea id="statuses" name="statuses" rows="8" maxlength="<%= limits.maxStatuses * (limits.maxLength + 2) %>" spellcheck="false"><%= settings.statuses.join("\n") %></textarea>
+      <p class="hint">Texte seul : Discord n'affiche ni lien cliquable ni mise en forme dans un statut. Variables : <code>{serveurs}</code> (nombre de serveurs), <code>{membres}</code> (total des membres). <%= limits.maxLength %> caractères par statut.</p>
+
+      <label for="interval">Changer toutes les (minutes, mode aléatoire)</label>
+      <input id="interval" type="number" name="intervalMinutes" min="<%= limits.minInterval %>" max="<%= limits.maxInterval %>" value="<%= settings.intervalMinutes %>" />
+    </div>
+    <div class="form-actions"><button class="btn" type="submit">Enregistrer et appliquer</button></div>
+  </form>
+
+  <form method="post" action="/statut/apropos" style="margin-top: 22px;">
+    <input type="hidden" name="_csrf" value="<%= csrf %>" />
+    <div class="card">
+      <h2>À propos de moi</h2>
+      <p class="hint">Texte affiché dans le profil de <%= botName %>. Les liens y sont cliquables : mets-y l'invitation de ton serveur (ex : https://discord.gg/RPG9aH6zDs). <%= aboutMax %> caractères au plus.</p>
+      <% if (aboutMe === null) { %>
+        <p class="muted">Impossible de lire le texte actuel depuis Discord pour le moment.</p>
+      <% } %>
+      <label for="aboutMe">Texte</label>
+      <textarea id="aboutMe" name="aboutMe" rows="5" maxlength="<%= aboutMax %>"><%= aboutMe || "" %></textarea>
+    </div>
+    <div class="form-actions"><button class="btn" type="submit">Enregistrer le profil</button></div>
+  </form>
+</div>
+<%- include("partials/footer") %>

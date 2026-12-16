@@ -5,7 +5,6 @@ import { db } from "../../db";
 import { logger } from "../../core/logger";
 import { registerStrings } from "../../i18n";
 import { createClient } from "../../bot/client";
-import { commands } from "../../bot/registry";
 import { assignGuild, releaseGuild } from "../../bot/routing";
 
 registerStrings({ fr: { "module.whitelabel": "White-label" }, en: { "module.whitelabel": "White-label" }, es: { "module.whitelabel": "Marca blanca" } });
@@ -76,7 +75,7 @@ export function whitelabelInfo(guildId: string): WhitelabelInfo {
 
 async function deployFor(client: Client, guildId: string, token: string): Promise<void> {
   const rest = new REST().setToken(token);
-  await rest.put(Routes.applicationGuildCommands(client.user!.id, guildId), { body: [...commands.values()].map((c) => c.data.toJSON()) });
+  await rest.put(Routes.applicationGuildCommands(client.user!.id, guildId), { body: [] });
 }
 
 export async function startWhitelabel(guildId: string): Promise<string | null> {

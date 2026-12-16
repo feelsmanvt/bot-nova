@@ -2,7 +2,8 @@
  * Auto-reactions : Nocturne ajoute des reactions aux messages qui correspondent a une regle
  * (salons, mots-cles, images, liens, roles). Tout se configure dans le panel web.
  */
-import type { Message } from "discord.js";
+import { botName } from "../../bot/brand";
+import type { Client, Guild, Message } from "discord.js";
 import { isModuleEnabled, moduleConfig, registerModuleDefaults } from "../../core/guildConfig";
 import { passesFilter, type FilterMode } from "../../core/filters";
 import { registerStrings } from "../../i18n";
@@ -121,16 +122,32 @@ export function reactionsFor(rules: AutoReactRule[], m: MessageFacts, known: Kno
   return out.slice(0, MAX_REACTIONS);
 }
 
-function knownEmojis(message: Message<true>): KnownEmojis {
+/**
+ * Remplace chaque « :nom: » connu par « <:nom:id> », pour qu'une regle survive au renommage de l'emoji.
+ * Le reste (emojis normaux, emojis deja par ID, mots inconnus) est garde tel quel.
+ */
+export function pinEmojiIds(input: string, known: KnownEmojis): string {
+  return String(input ?? "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((token) => {
+      const named = token.match(/^:(\w{2,32}):$/);
+      const found = named && (known.byName.get(named[1]) ?? known.byName.get(named[1].toLowerCase()));
+      return found ? `<${found.animated ? "a" : ""}:${named![1]}:${found.id}>` : token;
+    })
+    .join(" ");
+}
+
+function knownEmojis(client: Client, guildId: string): KnownEmojis {
   const byName = new Map<string, { id: string; animated: boolean }>();
   // Les emojis du serveur passent avant ceux des autres serveurs du bot en cas de nom identique.
-  for (const e of [...message.client.emojis.cache.values()].sort((a, b) => Number(a.guild.id === message.guildId) - Number(b.guild.id === message.guildId))) {
+  for (const e of [...client.emojis.cache.values()].sort((a, b) => Number(a.guild.id === guildId) - Number(b.guild.id === guildId))) {
     if (e.name) {
       byName.set(e.name, { id: e.id, animated: !!e.animated });
       byName.set(e.name.toLowerCase(), { id: e.id, animated: !!e.animated });
     }
   }
-  return { byName, ids: new Set(message.client.emojis.cache.keys()) };
+  return { byName, ids: new Set(client.emojis.cache.keys()) };
 }
 
 async function onMessage(message: Message): Promise<void> {
@@ -145,7 +162,7 @@ async function onMessage(message: Message): Promise<void> {
     hasAttachment: message.attachments.size > 0 || message.embeds.some((e) => !!e.image || !!e.video),
   };
   // Les reactions sont posees l'une apres l'autre pour garder l'ordre choisi.
-  for (const emoji of reactionsFor(rules, facts, knownEmojis(message))) await message.react(emoji).catch(() => null);
+  for (const emoji of reactionsFor(rules, facts, knownEmojis(message.client, message.guildId))) await message.react(emoji).catch(() => null);
 }
 
 export const autoReactModule: BotModule = {
@@ -157,8 +174,14 @@ export const autoReactModule: BotModule = {
   events: [defineEvent({ event: "messageCreate", run: (_c, message) => onMessage(message) })],
   settings: {
     title: "Auto-réactions",
-    description:
-      "Nocturne réagit tout seul aux messages qui correspondent à une règle. Exemple : 🔥 ❤️ sur chaque image de #galerie, ou 👋 quand quelqu'un écrit « bonjour ». Nocturne doit avoir « Ajouter des réactions » et « Voir les anciens messages » dans les salons concernés.",
+    beforeSave(values, guild: Guild) {
+      const known = knownEmojis(guild.client, guild.id);
+      const rules = Array.isArray(values.rules) ? (values.rules as AutoReactRule[]) : [];
+      return { ...values, rules: rules.map((r) => ({ ...r, emojis: pinEmojiIds(r.emojis, known) })) };
+    },
+    get description() {
+      return `${botName()} réagit tout seul aux messages qui correspondent à une règle. Exemple : 🔥 ❤️ sur chaque image de #galerie, ou 👋 quand quelqu'un écrit « bonjour ». ${botName()} doit avoir « Ajouter des réactions » et « Voir les anciens messages » dans les salons concernés.`;
+    },
     fields: [
       {
         key: "rules",
@@ -166,7 +189,7 @@ export const autoReactModule: BotModule = {
         label: "Règles",
         max: 50,
         fields: [
-          { key: "emojis", type: "text", label: "Emojis (séparés par des espaces)", max: 500, placeholder: "🔥 ❤️ :nom_emoji:", hint: "10 au plus. Emojis normaux, ou emojis perso d'un serveur où se trouve Nocturne (:nom: ou <:nom:id>)." },
+          { key: "emojis", type: "text", label: "Emojis (séparés par des espaces)", max: 500, placeholder: "🔥 ❤️ :nom_emoji:", get hint() { return `10 au plus. Emojis normaux, ou emojis perso d'un serveur où se trouve ${botName()} (:nom: ou <:nom:id>).`; } },
           {
             key: "trigger",
             type: "select",

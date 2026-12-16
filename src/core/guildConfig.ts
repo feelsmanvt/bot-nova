@@ -144,6 +144,8 @@ export interface GuildConfig {
     unverifiedRoleId: string | null;
     /** Expulse les membres non verifies apres N minutes (0 = jamais). */
     kickAfterMinutes: number;
+    /** Verification web : refuse les doubles comptes (meme IP) des bannis et bannit ceux deja presents. */
+    blockAlts: boolean;
   };
 }
 
@@ -206,6 +208,7 @@ export const DEFAULT_GUILD_CONFIG: GuildConfig = {
     verifiedRoleId: null,
     unverifiedRoleId: null,
     kickAfterMinutes: 0,
+    blockAlts: true,
   },
 };
 

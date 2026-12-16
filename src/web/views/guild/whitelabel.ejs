@@ -1,7 +1,7 @@
 <%- include("../partials/head") %>
 <%- include("../partials/sidebar") %>
 <h1>White-label</h1>
-<p class="subtitle">Fais tourner Nocturne sous ton propre bot : son nom, son avatar et son statut. Toutes les fonctions et la configuration restent les mêmes ; Nocturne arrête de répondre sur ce serveur tant que ton bot est connecté.</p>
+<p class="subtitle">Fais tourner <%= botName %> sous ton propre bot : son nom, son avatar et son statut. Toutes les fonctions et la configuration restent les mêmes ; <%= botName %> arrête de répondre sur ce serveur tant que ton bot est connecté.</p>
 <% if (error) { %><div class="notice error-notice"><%= error %></div><% } %>
 
 <div class="card">
@@ -22,12 +22,12 @@
     <ol class="small muted steps">
       <li>Crée une application sur le Developer Portal Discord, onglet Bot.</li>
       <li>Active les 3 intents privilégiés (Presence, Server Members, Message Content).</li>
-      <li>Invite ton bot sur ce serveur avec les mêmes permissions que Nocturne.</li>
+      <li>Invite ton bot sur ce serveur avec les mêmes permissions que <%= botName %>.</li>
       <li>Colle son token ci-dessous : il est chiffré avant d'être enregistré.</li>
     </ol>
     <label for="token">Token du bot <%= info.configured ? "(laisser vide pour garder l'actuel)" : "" %></label>
     <input id="token" type="password" name="token" autocomplete="off" spellcheck="false" />
-    <label for="status">Statut personnalisé (texte seul, ex : lien de ton serveur ; vide = statut de Nocturne)</label>
+    <label for="status">Statut personnalisé (texte seul, ex : lien de ton serveur ; vide = statut de <%= botName %>)</label>
     <input id="status" type="text" name="statusText" maxlength="120" value="<%= info.statusText %>" />
     <label class="inline"><input type="checkbox" name="enabled" <%= !info.configured || info.enabled ? "checked" : "" %> /> Activer le bot dédié</label>
   </div>
@@ -50,7 +50,7 @@
 <% } %>
 
 <% if (info.configured) { %>
-<form method="post" action="/dashboard/<%= guild.id %>/whitelabel/delete" style="margin-top: 22px;" onsubmit="return confirm('Supprimer le bot dédié et revenir à Nocturne ?');">
+<form method="post" action="/dashboard/<%= guild.id %>/whitelabel/delete" style="margin-top: 22px;" onsubmit="return confirm(<%= JSON.stringify("Supprimer le bot dédié et revenir à " + botName + " ?") %>);">
   <input type="hidden" name="_csrf" value="<%= csrf %>" />
   <button class="btn danger small" type="submit">Supprimer le bot dédié</button>
 </form>

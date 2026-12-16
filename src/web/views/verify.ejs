@@ -1,9 +1,11 @@
 <%- include("partials/head") %>
 <div class="error-page verify-page">
-  <% if (guild.iconUrl) { %><img src="<%= guild.iconUrl %>" alt="" style="filter: none;" /><% } else { %><img src="/public/img/nocturne-256.png" alt="" /><% } %>
+  <% if (guild.iconUrl) { %><img src="<%= guild.iconUrl %>" alt="" style="filter: none;" /><% } else { %><img src="<%= botAvatarUrl(256) %>" alt="" /><% } %>
   <h1><%= guild.name %></h1>
   <% if (done === "ok" || done === "already") { %>
     <p class="muted"><%= done === "ok" ? "Vérification réussie : tu as maintenant accès au serveur. Tu peux fermer cette page." : "Tu es déjà vérifié sur ce serveur." %></p>
+  <% } else if (done === "alt") { %>
+    <p style="color: var(--danger);">Vérification refusée : double compte détecté. Ce compte utilise la même connexion qu'un compte banni de ce serveur (tentative de contournement de sanction).</p>
   <% } else if (done === "notMember") { %>
     <p class="muted">Tu n'es plus sur ce serveur. Rejoins-le puis recommence.</p>
   <% } else if (done === "misconfigured") { %>
@@ -20,6 +22,7 @@
       <% } %>
       <button class="btn" type="submit">Me vérifier</button>
     </form>
+    <% if (typeof ipNotice !== "undefined" && ipNotice) { %><p class="muted small" style="margin-top: 14px;">Pour bloquer les doubles comptes des membres bannis, une empreinte chiffrée de ton adresse IP est gardée 180 jours. L'adresse elle-même n'est pas enregistrée.</p><% } %>
   <% } %>
 </div>
 </body>

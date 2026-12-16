@@ -1,8 +1,8 @@
-# Cree le tunnel Cloudflare dedie a Nocturne et la route DNS nocturne.velox-panel.org.
+# Cree le tunnel Cloudflare dedie au bot et la route DNS nova.velox-panel.org.
 # A lancer une seule fois : powershell -ExecutionPolicy Bypass -File cloudflare\setup-tunnel.ps1
 $ErrorActionPreference = "Stop"
 $TunnelName = "nocturne"
-$Hostname = "nocturne.velox-panel.org"
+$Hostname = "nova.velox-panel.org"
 $Port = 3050
 $Dir = $PSScriptRoot
 

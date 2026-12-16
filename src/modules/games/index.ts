@@ -6,7 +6,7 @@ import { COLORS, embed, errorEmbed } from "../../bot/embeds";
 import type { BotModule } from "../../bot/registry";
 import type { Command, CommandContext, ComponentHandler } from "../../bot/types";
 import type { EconomyConfig } from "../economy";
-import { addBalance, getWallet, trySpend } from "../economy/service";
+import { rewardBalance, getWallet, trySpend } from "../economy/service";
 import { blackjackOutcome, blackjackPayout, dealerPlay, handValue, isBlackjack, newDeck, RPS, rpsResult, showHand, slotMultiplier, spin, type Card, type Rps } from "./logic";
 
 registerStrings({
@@ -153,7 +153,7 @@ const coinflip: Command = {
     let text = ctx.t("games.coin.result", { side: ctx.t(`games.coin.${side}`) });
     if (bet > 0) {
       const won = side === choice;
-      if (won) addBalance(interaction.guildId, interaction.user.id, bet * 2);
+      if (won) rewardBalance(interaction.guildId, interaction.user.id, bet * 2);
       text += `\n${ctx.t(won ? "games.bet.win" : "games.bet.lose", { amount: fmt(won ? bet * 2 : bet), currency: currency(interaction.guildId) })}`;
     }
     await interaction.reply({ embeds: [embed().setDescription(text)] });
@@ -191,7 +191,7 @@ const RPS_EMOJI: Record<Rps, string> = { pierre: "🪨", feuille: "📄", ciseau
 
 const rps: Command = {
   module: "games",
-  data: new SlashCommandBuilder().setName("rps").setDescription("Pierre-feuille-ciseaux contre Nocturne"),
+  data: new SlashCommandBuilder().setName("rps").setDescription("Pierre-feuille-ciseaux contre le bot"),
   async execute(interaction, ctx) {
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
       RPS.map((r) => new ButtonBuilder().setCustomId(`rps:${interaction.user.id}:${r}`).setEmoji(RPS_EMOJI[r]).setStyle(ButtonStyle.Secondary)),
@@ -234,7 +234,7 @@ function bjFinish(game: BjGame, ctx: Pick<CommandContext, "t">): string {
   if (handValue(game.player) <= 21) game.dealer = dealerPlay(game.dealer, game.deck);
   const outcome = blackjackOutcome(game.player, game.dealer);
   const payout = blackjackPayout(outcome, game.bet);
-  if (payout > 0) addBalance(game.guildId, game.userId, payout);
+  if (payout > 0) rewardBalance(game.guildId, game.userId, payout);
   const cur = currency(game.guildId);
   if (outcome === "push") return ctx.t("games.bj.push");
   if (outcome === "lose") return ctx.t("games.bj.lose", { amount: fmt(game.bet), currency: cur });
@@ -273,7 +273,7 @@ const slots: Command = {
     const reels = spin();
     const mult = slotMultiplier(reels);
     const win = Math.floor(bet * mult);
-    if (win > 0) addBalance(interaction.guildId, interaction.user.id, win);
+    if (win > 0) rewardBalance(interaction.guildId, interaction.user.id, win);
     const cur = currency(interaction.guildId);
     const text = `${ctx.t("games.slots.result", { reels: reels.join(" | ") })}\n\n${win > 0 ? ctx.t("games.slots.win", { mult, amount: fmt(win), currency: cur }) : ctx.t("games.slots.lose", { amount: fmt(bet), currency: cur })}`;
     await interaction.reply({ embeds: [embed(win > 0 ? COLORS.success : COLORS.danger).setDescription(text)] });

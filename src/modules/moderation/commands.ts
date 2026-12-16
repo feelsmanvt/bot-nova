@@ -1,3 +1,4 @@
+import { altBanText, banAltsOf } from "../verification/altGuard";
 import {
   ChannelType,
   MessageFlags,
@@ -15,7 +16,8 @@ import { logCard, targetOf } from "../logs/card";
 import { sendLogCard } from "../logs/send";
 import { banUser, kickMember, muteMember, unbanUser, unmuteMember, warnMember } from "./actions";
 import { checkHierarchy } from "./hierarchy";
-import { createCase, deactivateCase, getCase, listCases, activeStrikePoints } from "./service";
+import { isBotOwner } from "../../bot/owners";
+import { createCase, deactivateCase, getCase, listCases, activeStrikePoints, warnToRemove } from "./service";
 
 type Interaction = ChatInputCommandInteraction<"cached">;
 
@@ -31,7 +33,8 @@ async function targetMember(interaction: Interaction, ctx: CommandContext, optio
   const me = interaction.guild.members.me;
   if (!me) return fail(interaction, ctx.t("common.error"));
   const result = checkHierarchy({
-    moderator: { id: interaction.member.id, highestPosition: interaction.member.roles.highest.position },
+    // Le createur du bot passe au-dessus de l'ordre des roles (Discord impose toujours celui du bot).
+    moderator: { id: interaction.member.id, highestPosition: isBotOwner(interaction.user.id) ? Number.MAX_SAFE_INTEGER : interaction.member.roles.highest.position },
     target: { id: member.id, highestPosition: member.roles.highest.position },
     bot: { id: me.id, highestPosition: me.roles.highest.position },
     ownerId: interaction.guild.ownerId,
@@ -63,6 +66,9 @@ const ban: Command = {
     const days = interaction.options.getInteger("supprimer_messages") ?? 0;
     const c = await banUser(interaction.guild, user, interaction.user.id, reasonOf(interaction), ctx, { deleteSeconds: days * 86400 });
     await interaction.reply({ embeds: [successEmbed(ctx.t("mod.done.ban", { user: user.tag, number: c.caseNumber }))] });
+    // Doubles comptes (meme IP a la verification) : bannis en meme temps, annonce ici.
+    const alts = await banAltsOf(interaction.guild, user, reasonOf(interaction)).catch(() => []);
+    for (const alt of alts) await interaction.followUp({ embeds: [errorEmbed(altBanText(alt, user, reasonOf(interaction)))], allowedMentions: { parse: [] } }).catch(() => null);
   },
 };
 
@@ -104,6 +110,8 @@ const unban: Command = {
 const kick: Command = {
   module: "moderation",
   data: reasonOpt(memberOpt(new SlashCommandBuilder().setName("kick").setDescription("Expulser un membre").setDefaultMemberPermissions(PermissionFlagsBits.KickMembers))),
+  // Les admins qui peuvent bannir peuvent aussi expulser (le bot fait l'expulsion avec sa propre permission).
+  orPermission: PermissionFlagsBits.BanMembers,
   async execute(interaction, ctx) {
     const member = await targetMember(interaction, ctx);
     if (!member) return;
@@ -124,12 +132,18 @@ function muteCommand(name: "mute" | "tempmute", durationRequired: boolean): Comm
       ).addStringOption((o) => o.setName("duree").setDescription("Durée (ex: 10m, 2h, 7j)").setRequired(durationRequired)),
     ),
     async execute(interaction, ctx) {
-      const raw = interaction.options.getString("duree");
+      let raw = interaction.options.getString("duree");
+      let reason = reasonOf(interaction);
+      // +mute @membre spam : sans duree, le premier mot fait partie de la raison.
+      if (!durationRequired && raw && !parseDuration(raw)) {
+        reason = [raw, reason].filter(Boolean).join(" ").slice(0, 500);
+        raw = null;
+      }
       const duration = raw ? parseDuration(raw) : MAX_TIMEOUT_MS;
       if (!duration) return fail(interaction, ctx.t("mod.error.duration"));
       const member = await targetMember(interaction, ctx);
       if (!member) return;
-      const c = await muteMember(member, duration, interaction.user.id, reasonOf(interaction), ctx);
+      const c = await muteMember(member, duration, interaction.user.id, reason, ctx);
       await interaction.reply({
         embeds: [successEmbed(ctx.t("mod.done.mute", { user: member.user.tag, duration: formatDuration(c.durationMs ?? duration), number: c.caseNumber }))],
       });
@@ -162,6 +176,26 @@ const warn: Command = {
     let text = ctx.t("mod.done.warn", { user: member.user.tag, number: result.warn.caseNumber, points: result.totalPoints });
     if (result.escalation) text += `\n${ctx.t("mod.escalation.applied", { type: ctx.t(`mod.type.${result.escalation.type}`) })}`;
     await interaction.reply({ embeds: [successEmbed(text)] });
+  },
+};
+
+const unwarn: Command = {
+  module: "moderation",
+  data: new SlashCommandBuilder()
+    .setName("unwarn")
+    .setDescription("Retirer un avertissement (le dernier, ou un dossier précis)")
+    .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
+    .addUserOption((o) => o.setName("membre").setDescription("Membre").setRequired(true))
+    .addIntegerOption((o) => o.setName("dossier").setDescription("Numéro du dossier (par défaut : son dernier avertissement)").setMinValue(1)),
+  async execute(interaction, ctx) {
+    const user = interaction.options.getUser("membre", true);
+    const number = interaction.options.getInteger("dossier");
+    const target = warnToRemove(listCases(interaction.guildId, user.id, 200), user.id, number);
+    if (!target || !deactivateCase(interaction.guildId, target.caseNumber)) {
+      return fail(interaction, number !== null ? ctx.t("mod.error.warnNotFound", { number, user: user.tag }) : ctx.t("mod.error.noWarn", { user: user.tag }));
+    }
+    const points = activeStrikePoints(interaction.guildId, user.id, ctx.config.moderation.strikeExpiryDays);
+    await interaction.reply({ embeds: [successEmbed(ctx.t("mod.done.unwarn", { user: user.tag, number: target.caseNumber, points }))] });
   },
 };
 
@@ -264,14 +298,17 @@ const pardon: Command = {
   data: new SlashCommandBuilder()
     .setName("pardon")
     .setDescription("Annuler une sanction (retirée du calcul des strikes)")
-    .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
+    .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
+    .addUserOption((o) => o.setName("membre").setDescription("Membre concerné (facultatif, vérifie que le dossier est bien le sien)"))
     .addIntegerOption((o) => o.setName("dossier").setDescription("Numéro du dossier").setRequired(true).setMinValue(1)),
   async execute(interaction, ctx) {
     const number = interaction.options.getInteger("dossier", true);
+    const who = interaction.options.getUser("membre");
     const c = getCase(interaction.guildId, number);
+    if (c && who && c.userId !== who.id) return fail(interaction, `Le dossier #${number} ne concerne pas ${who.tag}.`);
     if (!c || !deactivateCase(interaction.guildId, number)) return fail(interaction, ctx.t("mod.error.caseNotFound", { number }));
     await interaction.reply({ embeds: [successEmbed(ctx.t("mod.done.pardon", { number }))], flags: MessageFlags.Ephemeral });
   },
 };
 
-export const moderationCommands: Command[] = [ban, tempban, unban, kick, muteCommand("mute", false), muteCommand("tempmute", true), unmute, warn, purge, casier, pardon];
+export const moderationCommands: Command[] = [ban, tempban, unban, kick, muteCommand("mute", false), muteCommand("tempmute", true), unmute, warn, unwarn, purge, casier, pardon];

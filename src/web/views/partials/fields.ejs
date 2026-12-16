@@ -54,7 +54,7 @@
       <% const list = f.type === "role" ? opts.roles : f.type === "category" ? opts.categories : f.type === "voice" ? opts.voices : opts.channels; const prefixChar = f.type === "role" ? "@" : f.type === "category" ? "" : "#"; %>
       <select id="<%= id %>" name="<%= name %>">
         <option value="">— Aucun —</option>
-        <% list.forEach(o => { %><option value="<%= o.id %>" <%= value === o.id ? "selected" : "" %> <%= o.editable === false ? "disabled" : "" %>><%= prefixChar %><%= o.name %><%= o.editable === false ? " (au-dessus de Nocturne)" : "" %></option><% }) %>
+        <% list.forEach(o => { %><option value="<%= o.id %>" <%= value === o.id ? "selected" : "" %> <%= o.editable === false ? "disabled" : "" %>><%= prefixChar %><%= o.name %><%= o.editable === false ? " (au-dessus de " + botName + ")" : "" %></option><% }) %>
       </select>
     <% } else if (f.type === "channels" || f.type === "roles") { %>
       <% const list = f.type === "roles" ? opts.roles : opts.channels; const selected = Array.isArray(value) ? value : []; %>

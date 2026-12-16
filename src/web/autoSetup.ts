@@ -3,6 +3,7 @@
  * necessaires, remplit uniquement les reglages vides, publie les panneaux manquants et active le module.
  * Rien n'est supprime ni ecrase : un reglage deja renseigne et toujours valide est garde tel quel.
  */
+import { botName } from "../bot/brand";
 import {
   ChannelType,
   OverwriteType,
@@ -17,6 +18,8 @@ import { contextFor } from "../bot/context";
 import { getGuildConfig, moduleConfig, updateGuildConfig } from "../core/guildConfig";
 import type { AppealsConfig } from "../modules/appeals";
 import type { InvitesConfig } from "../modules/invites";
+import type { RanksConfig } from "../modules/ranks";
+import { config } from "../config";
 import type { SuggestionsConfig } from "../modules/suggestions";
 import type { WelcomeConfig } from "../modules/welcome";
 import { applicationsPanel, type ApplicationsConfig } from "../modules/applications";
@@ -84,7 +87,7 @@ async function ensureText(guild: Guild, report: SetupReport, current: string | n
     report.reused.push(`#${existing.name}`);
     return existing;
   }
-  const created = await guild.channels.create({ name, type: ChannelType.GuildText, permissionOverwrites: overwrites, parent: parent ?? undefined, topic, reason: "Configuration automatique de Nocturne" });
+  const created = await guild.channels.create({ name, type: ChannelType.GuildText, permissionOverwrites: overwrites, parent: parent ?? undefined, topic, reason: `Configuration automatique de ${botName()}` });
   report.created.push(`#${created.name}`);
   return created;
 }
@@ -99,7 +102,7 @@ async function ensureCategory(guild: Guild, report: SetupReport, current: string
     report.reused.push(`catégorie ${existing.name}`);
     return existing;
   }
-  const created = await guild.channels.create({ name, type: ChannelType.GuildCategory, permissionOverwrites: privateOverwrites(guild), reason: "Configuration automatique de Nocturne" });
+  const created = await guild.channels.create({ name, type: ChannelType.GuildCategory, permissionOverwrites: privateOverwrites(guild), reason: `Configuration automatique de ${botName()}` });
   report.created.push(`catégorie ${created.name}`);
   return created;
 }
@@ -108,10 +111,10 @@ async function ensureRole(guild: Guild, report: SetupReport, current: string | n
   const existing = (current ? guild.roles.cache.get(current) : undefined) ?? guild.roles.cache.find((r) => r.name === name && !r.managed);
   if (existing) {
     report.reused.push(`@${existing.name}`);
-    if (!existing.editable) report.notes.push(`Le rôle @${existing.name} est au-dessus de Nocturne : remonte le rôle de Nocturne pour qu'il puisse le donner.`);
+    if (!existing.editable) report.notes.push(`Le rôle @${existing.name} est au-dessus de ${botName()} : remonte le rôle de ${botName()} pour qu'il puisse le donner.`);
     return existing;
   }
-  const created = await guild.roles.create({ name, permissions: [], reason: "Configuration automatique de Nocturne" });
+  const created = await guild.roles.create({ name, permissions: [], reason: `Configuration automatique de ${botName()}` });
   report.created.push(`@${created.name}`);
   return created;
 }
@@ -127,7 +130,7 @@ async function hasPanel(channel: TextChannel, customIdPrefix: string): Promise<b
 async function logsChannel(guild: Guild, report: SetupReport): Promise<TextChannel> {
   const channels = getGuildConfig(guild.id).logs.channels;
   const current = Object.values(channels).find((id) => textChannel(guild, id));
-  return ensureText(guild, report, current, "logs", privateOverwrites(guild), null, "Journal de Nocturne : messages, membres, vocal, modération, serveur.");
+  return ensureText(guild, report, current, "logs", privateOverwrites(guild), null, `Journal de ${botName()} : messages, membres, vocal, modération, serveur.`);
 }
 
 type Setup = (guild: Guild, report: SetupReport) => Promise<void>;
@@ -187,7 +190,7 @@ const SETUPS: Record<string, Setup> = {
 
   async suggestions(guild, report) {
     const cfg = moduleConfig<SuggestionsConfig>(guild.id, "suggestions");
-    const ch = await ensureText(guild, report, cfg.channelId, "suggestions", readOnlyOverwrites(guild), null, "Propose tes idées avec /suggest.");
+    const ch = await ensureText(guild, report, cfg.channelId, "suggestions", readOnlyOverwrites(guild), null, "Propose tes idées avec +suggest.");
     updateGuildConfig(guild.id, { suggestions: { channelId: ch.id } });
     report.configured.push(`suggestions → #${ch.name}`);
   },
@@ -243,6 +246,22 @@ const SETUPS: Record<string, Setup> = {
     const ch = await logsChannel(guild, report);
     updateGuildConfig(guild.id, { invites: { logChannelId: ch.id } });
     report.configured.push(`arrivées par invitation → #${ch.name}`);
+  },
+
+  /** Salon des rankups visible seulement par le proprietaire du serveur et le createur du bot. Les grades ne sont pas crees. */
+  async ranks(guild, report) {
+    const cfg = moduleConfig<RanksConfig>(guild.id, "ranks");
+    const people = [guild.ownerId, ...config.ownerIds];
+    const members = (await Promise.all([...new Set(people)].map((id) => guild.members.fetch(id).catch(() => null)))).filter((m) => m !== null);
+    const overwrites: OverwriteResolvable[] = [
+      { id: guild.id, type: OverwriteType.Role, deny: P.ViewChannel },
+      { id: guild.client.user.id, type: OverwriteType.Member, allow: BOT_ALLOW },
+      ...members.map((m) => ({ id: m.id, type: OverwriteType.Member, allow: P.ViewChannel | P.SendMessages | P.ReadMessageHistory })),
+    ];
+    const ch = await ensureText(guild, report, cfg.logChannelId, "rankup", overwrites, null, "Rankups, derank et fins de périodes d'essai du staff.");
+    updateGuildConfig(guild.id, { ranks: { logChannelId: ch.id } });
+    report.configured.push(`salon des rankups → #${ch.name}`);
+    if (!(cfg.ladder ?? []).some((r) => r.roleId)) report.notes.push("Les grades ne sont pas créés : choisis les rôles du staff et leur rang dans la liste, puis enregistre.");
   },
 };
 

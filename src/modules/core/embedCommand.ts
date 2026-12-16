@@ -3,6 +3,7 @@
  * Une option de commande slash ne peut pas contenir de retour a la ligne : sans option « texte »,
  * une fenetre de saisie (champ multi-lignes) s'ouvre ; dans l'option « texte », « \n » fait un retour a la ligne.
  */
+import { botName } from "../../bot/brand";
 import {
   ActionRowBuilder,
   ChannelType,
@@ -81,7 +82,7 @@ async function publish(guild: Guild, member: GuildMember, d: EmbedDraft): Promis
   if (d.mode === "edit" && d.messageId) {
     const message = await channel.messages.fetch(d.messageId).catch(() => null);
     if (!message) throw new Error("Message introuvable dans ce salon.");
-    if (message.author.id !== guild.client.user.id) throw new Error("Seuls les messages envoyés par Nocturne peuvent être modifiés.");
+    if (message.author.id !== guild.client.user.id) throw new Error(`Seuls les messages envoyés par ${botName()} peuvent être modifiés.`);
     await message.edit({ content: d.mention || null, embeds: [buildCustomEmbed(d)], allowedMentions: payload.allowedMentions });
     return message.url;
   }
@@ -136,7 +137,7 @@ export const embedCommand: Command = {
     .addSubcommand((s) =>
       s
         .setName("modifier")
-        .setDescription("Modifier un embed envoyé par Nocturne (fenêtre pré-remplie)")
+        .setDescription("Modifier un embed envoyé par le bot (fenêtre pré-remplie)")
         .addStringOption((o) => o.setName("message").setDescription("Lien ou ID du message").setRequired(true))
         .addStringOption((o) => o.setName("couleur").setDescription("Nouvelle couleur hexadécimale").setMaxLength(7)),
     ),
@@ -150,7 +151,7 @@ export const embedCommand: Command = {
       const channel = (ref.channelId ? interaction.guild.channels.cache.get(ref.channelId) : interaction.channel) as GuildTextBasedChannel | null;
       const message = channel?.isTextBased() ? await channel.messages.fetch(ref.messageId).catch(() => null) : null;
       if (!message || message.author.id !== interaction.client.user.id || !message.embeds[0]) {
-        return interaction.reply({ embeds: [errorEmbed("Message introuvable, ou ce n'est pas un embed envoyé par Nocturne.")], ...ephemeral });
+        return interaction.reply({ embeds: [errorEmbed(`Message introuvable, ou ce n'est pas un embed envoyé par ${botName()}.`)], ...ephemeral });
       }
       const e = message.embeds[0];
       const draft: EmbedDraft = {

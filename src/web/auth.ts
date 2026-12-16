@@ -13,8 +13,8 @@ export interface SessionUser {
 
 export interface SessionGuild {
   id: string;
-  name: string;
-  icon: string | null;
+  manageGuild?: boolean;
+  canManageShop?: boolean;
 }
 
 declare global {
@@ -79,7 +79,7 @@ export function randomToken(): string {
   return crypto.randomBytes(24).toString("hex");
 }
 
-/** Echange le code OAuth2 contre le profil et la liste des serveurs ou l'utilisateur a Gerer le serveur. */
+/** Echange le code OAuth2 contre le profil et les serveurs geres ou accessibles au staff. */
 export async function exchangeCode(code: string): Promise<{ user: SessionUser; guilds: SessionGuild[] }> {
   const tokenRes = await fetch(`${DISCORD_API}/oauth2/token`, {
     method: "POST",
@@ -102,8 +102,12 @@ export async function exchangeCode(code: string): Promise<{ user: SessionUser; g
   return {
     user: { id: user.id, username: user.global_name || user.username, avatar: user.avatar },
     guilds: guilds
-      .filter((g) => g.owner || new PermissionsBitField(BigInt(g.permissions)).has(PermissionFlagsBits.ManageGuild))
-      .map((g) => ({ id: g.id, name: g.name, icon: g.icon })),
+      .map((g) => {
+        const permissions = new PermissionsBitField(BigInt(g.permissions));
+        const manageGuild = g.owner || permissions.has(PermissionFlagsBits.ManageGuild);
+        const canManageShop = manageGuild || hasShopManagementPermission(permissions);
+        return { id: g.id, manageGuild, canManageShop };
+      }),
   };
 }
 
@@ -111,6 +115,16 @@ export function requireLogin(req: Request, res: Response, next: NextFunction): v
   if (req.session?.user) return next();
   if (req.session) req.session.returnTo = req.originalUrl;
   res.redirect("/login");
+}
+
+/** Moderateurs : ceux qui peuvent sanctionner (« Gérer les messages » seul ne suffit pas). */
+export function hasModerationPermission(permissions: PermissionsBitField): boolean {
+  return [PermissionFlagsBits.BanMembers, PermissionFlagsBits.KickMembers, PermissionFlagsBits.ModerateMembers].some((permission) => permissions.has(permission));
+}
+
+/** Boutique : moderateurs, plus ceux qui gerent les evenements ou les roles (les « Rôles qui gèrent la boutique » du panel s'ajoutent). */
+export function hasShopManagementPermission(permissions: PermissionsBitField): boolean {
+  return hasModerationPermission(permissions) || [PermissionFlagsBits.ManageRoles, PermissionFlagsBits.ManageEvents].some((permission) => permissions.has(permission));
 }
 
 /**
@@ -127,7 +141,7 @@ export async function canManageGuild(client: Client, userId: string, guildId: st
 
 export function verifyCsrf(req: Request, res: Response, next: NextFunction): void {
   if (req.method !== "POST") return next();
-  const token = (req.body as Record<string, unknown> | undefined)?._csrf;
+  const token = req.body?._csrf;
   const expected = req.session?.csrf;
   if (typeof token === "string" && expected && token.length === expected.length && crypto.timingSafeEqual(Buffer.from(token), Buffer.from(expected))) {
     return next();

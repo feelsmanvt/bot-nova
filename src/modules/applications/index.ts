@@ -1,3 +1,4 @@
+import { isBotOwner } from "../../bot/owners";
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -124,7 +125,7 @@ interface AppRow {
 }
 
 function isReviewer(member: GuildMember, form: ApplicationForm | undefined): boolean {
-  if (member.permissions.has(PermissionFlagsBits.ManageGuild)) return true;
+  if (isBotOwner(member.id) || member.permissions.has(PermissionFlagsBits.ManageGuild)) return true;
   return !!form?.reviewerRoles.some((r) => member.roles.cache.has(r));
 }
 
@@ -170,7 +171,7 @@ const command: Command = {
     .setDescription("Candidatures")
     .addSubcommand((s) => s.setName("panneau").setDescription("Publier le panneau de candidatures (staff)")),
   async execute(interaction, ctx) {
-    if (!interaction.member.permissions.has(PermissionFlagsBits.ManageGuild)) return interaction.reply({ embeds: [errorEmbed(ctx.t("apps.error.reviewer"))], flags: MessageFlags.Ephemeral });
+    if (!isBotOwner(interaction.user.id) && !interaction.member.permissions.has(PermissionFlagsBits.ManageGuild)) return interaction.reply({ embeds: [errorEmbed(ctx.t("apps.error.reviewer"))], flags: MessageFlags.Ephemeral });
     const panel = applicationsPanel(interaction.guildId, ctx);
     if (!panel) return interaction.reply({ embeds: [errorEmbed(ctx.t("apps.error.none"))], flags: MessageFlags.Ephemeral });
     const channel = interaction.channel;
@@ -232,7 +233,7 @@ export const applicationsModule: BotModule = {
   events: [],
   settings: {
     title: "Candidatures",
-    description: "Publie les formulaires avec <code>/candidature panneau</code>. Les réponses arrivent dans le salon de revue avec des boutons Accepter / Refuser.",
+    description: "Publie les formulaires avec <code>+candidature panneau</code>. Les réponses arrivent dans le salon de revue avec des boutons Accepter / Refuser.",
     fields: [
       {
         key: "forms",

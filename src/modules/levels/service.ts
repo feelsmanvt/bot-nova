@@ -1,4 +1,6 @@
 import { db } from "../../db";
+import { getWallet } from "../economy/service";
+import { activeBuff, applyBuff } from "../economy/catalog";
 
 export interface LevelFormula {
   a: number;
@@ -57,9 +59,11 @@ export function getLevel(guildId: string, userId: string): LevelRow {
 }
 
 /** Ajoute de l'XP et renvoie l'ancien et le nouveau niveau. */
-export function addXp(guildId: string, userId: string, amount: number, f: LevelFormula, extra: { messages?: number; voiceMinutes?: number; at?: number } = {}) {
+export function addXp(guildId: string, userId: string, amount: number, f: LevelFormula, extra: { messages?: number; voiceMinutes?: number; at?: number } = {}, applyBuffs = true) {
   const before = getLevel(guildId, userId);
-  const xp = Math.max(0, before.xp + Math.round(amount));
+  const buff = amount > 0 && applyBuffs ? activeBuff(getWallet(guildId, userId)) : null;
+  const adjustedAmount = amount > 0 ? applyBuff(amount, buff, "xp", "xp_work", "all_gains") : amount;
+  const xp = Math.max(0, before.xp + Math.round(adjustedAmount));
   const level = levelFromXp(xp, f).level;
   db()
     .prepare(
@@ -88,6 +92,11 @@ export function leaderboard(guildId: string, limit = 10, offset = 0): LevelRow[]
     string,
     unknown
   >[]).map(toRow);
+}
+
+export function xpLeaderboard(guildId: string, limit = 10): LevelRow[] {
+  const safeLimit = Math.max(0, Math.trunc(limit));
+  return (db().prepare("SELECT * FROM levels WHERE guild_id = ? AND xp > 0 ORDER BY xp DESC, level DESC LIMIT ?").all(guildId, safeLimit) as Record<string, unknown>[]).map(toRow);
 }
 
 export function rankOf(guildId: string, userId: string): number {

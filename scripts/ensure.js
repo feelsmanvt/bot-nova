@@ -1,4 +1,4 @@
-// Preparation avant lancement (appele par start-nocturne.bat) :
+// Preparation avant lancement (appele par start-nova.bat) :
 //  1. mise a jour automatique depuis GitHub (branche main, copie de travail propre uniquement)
 //  2. installation des dependances si package-lock.json a change
 //  3. compilation + deploiement des commandes slash si le code a change

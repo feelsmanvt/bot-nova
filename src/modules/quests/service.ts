@@ -2,7 +2,7 @@ import type { Guild } from "discord.js";
 import { db } from "../../db";
 import { isModuleEnabled, moduleConfig, registerModuleDefaults } from "../../core/guildConfig";
 import { contextFor } from "../../bot/context";
-import { addBalance } from "../economy/service";
+import { rewardBalance } from "../economy/service";
 import { addXp } from "../levels/service";
 import { levelsFormula } from "../levels/config";
 
@@ -70,7 +70,7 @@ export function advanceQuests(guildId: string, userId: string, type: QuestType, 
         .prepare("UPDATE quest_progress SET completed = 1 WHERE guild_id = ? AND user_id = ? AND quest_id = ? AND period = ? AND completed = 0")
         .run(guildId, userId, quest.id, key);
       if (Number(claimed.changes) === 0) continue;
-      if (quest.coins) addBalance(guildId, userId, quest.coins);
+      if (quest.coins) rewardBalance(guildId, userId, quest.coins);
       if (quest.xp) addXp(guildId, userId, quest.xp, levelsFormula(guildId));
       done.push(quest);
     }

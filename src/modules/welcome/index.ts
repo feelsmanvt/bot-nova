@@ -11,6 +11,8 @@ import { defineEvent, type Command } from "../../bot/types";
 export interface WelcomeConfig {
   join: { channelId: string | null; message: string; useEmbed: boolean; card: boolean; cardTitle: string; cardSubtitle: string; background: string; color: number; dm: string };
   leave: { channelId: string | null; message: string; useEmbed: boolean };
+  /** Second message court, dans un autre salon (ex : le salon general). Sans salon : rien n'est envoye. */
+  simple: { channelId: string | null; message: string };
 }
 
 registerModuleDefaults(
@@ -28,6 +30,7 @@ registerModuleDefaults(
       dm: "",
     },
     leave: { channelId: null, message: "**{user.name}** a quitté {server}. Nous sommes {count}.", useEmbed: false },
+    simple: { channelId: null, message: "Bienvenue {user} !" },
   } satisfies WelcomeConfig,
   false,
 );
@@ -71,6 +74,15 @@ async function sendJoin(member: GuildMember): Promise<void> {
   if (cfg.dm) await member.send(renderTemplate(cfg.dm, vars)).catch(() => null);
 }
 
+/** Message simple : « Bienvenue @membre ! » dans le salon choisi. */
+export async function sendSimple(member: GuildMember): Promise<void> {
+  const cfg = moduleConfig<WelcomeConfig>(member.guild.id, "welcome").simple;
+  const channel = cfg?.channelId ? member.guild.channels.cache.get(cfg.channelId) : null;
+  const text = renderTemplate(cfg?.message || "Bienvenue {user} !", memberVars(member)).trim();
+  if (!channel?.isTextBased() || !text) return;
+  await channel.send({ content: text, allowedMentions: { users: [member.id] } }).catch(() => null);
+}
+
 async function sendLeave(member: GuildMember | PartialGuildMember): Promise<void> {
   const cfg = moduleConfig<WelcomeConfig>(member.guild.id, "welcome").leave;
   const channel = cfg.channelId ? member.guild.channels.cache.get(cfg.channelId) : null;
@@ -87,6 +99,7 @@ const test: Command = {
   async execute(interaction, ctx) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     await sendJoin(interaction.member);
+    await sendSimple(interaction.member);
     await sendLeave(interaction.member);
     await interaction.editReply({ embeds: [successEmbed(ctx.t("welcome.test.sent"))] });
   },
@@ -102,7 +115,7 @@ export const welcomeModule: BotModule = {
   commands: [test],
   settings: {
     title: "Bienvenue & départ",
-    description: "Teste le rendu avec <code>/bienvenue-test</code>.",
+    description: "Teste le rendu avec <code>+bienvenue-test</code>.",
     fields: [
       {
         key: "join",
@@ -121,6 +134,15 @@ export const welcomeModule: BotModule = {
         ],
       },
       {
+        key: "simple",
+        type: "group",
+        label: "Message simple (en plus)",
+        fields: [
+          { key: "channelId", type: "channel", label: "Salon", hint: "Ex : le salon général. Vide = pas de message simple." },
+          { key: "message", type: "textarea", label: "Message", placeholder: "Bienvenue {user} !", hint: VARS_HINT },
+        ],
+      },
+      {
         key: "leave",
         type: "group",
         label: "Départ",
@@ -135,7 +157,7 @@ export const welcomeModule: BotModule = {
   events: [
     defineEvent({
       event: "guildMemberAdd",
-      run: (_c, member) => (isModuleEnabled(member.guild.id, "welcome") ? sendJoin(member) : undefined),
+      run: (_c, member) => (isModuleEnabled(member.guild.id, "welcome") ? Promise.all([sendJoin(member), sendSimple(member)]) : undefined),
     }),
     defineEvent({
       event: "guildMemberRemove",

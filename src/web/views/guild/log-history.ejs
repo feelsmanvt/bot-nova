@@ -1,0 +1,43 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<%- include("../partials/moduleHeader", { headerId: "logs", headerTitle: "Historique des logs", headerDescription: "Consultation réservée aux modérateurs et administrateurs du serveur." }) %>
+<% const searchValue = typeof search === "string" ? search : ""; %>
+<% const canManageLogs = typeof canManageGuild !== "undefined" && canManageGuild; %>
+<% if (canManageLogs) { %>
+  <p><a class="btn" href="/dashboard/<%= guild.id %>/logs">Configurer les salons de logs</a></p>
+<% } %>
+
+<form method="get" action="/dashboard/<%= guild.id %>/logs/history" class="card">
+  <label for="category">Catégorie</label>
+  <select id="category" name="category">
+    <option value="">Toutes</option>
+    <% categories.forEach(item => { %>
+      <option value="<%= item %>" <%= category === item ? "selected" : "" %>><%= item %></option>
+    <% }) %>
+  </select>
+  <label for="search">Rechercher un événement, un membre ou un salon</label>
+  <input id="search" name="search" type="search" maxlength="100" value="<%= searchValue %>" placeholder="Ex. ban, #général, identifiant du membre" />
+  <div class="form-actions"><button class="btn" type="submit">Filtrer</button></div>
+</form>
+
+<div class="card">
+  <p class="hint"><%= total %> entrée(s) · page <%= page %> / <%= pages %></p>
+  <% if (!entries.length) { %>
+    <p>Aucun log enregistré pour ce filtre.</p>
+  <% } %>
+  <% entries.forEach(entry => { %>
+    <details style="border-top:1px solid var(--line);padding:12px 0">
+      <summary><strong><%= entry.category %></strong> · <%= entry.date %> · #<%= entry.id %></summary>
+      <pre style="white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0 0"><%= entry.content %></pre>
+    </details>
+  <% }) %>
+  <div class="form-actions">
+    <% if (page > 1) { %>
+      <a class="btn" href="/dashboard/<%= guild.id %>/logs/history?<%= category ? `category=${encodeURIComponent(category)}&` : "" %><%= searchValue ? `search=${encodeURIComponent(searchValue)}&` : "" %>page=<%= page - 1 %>">Précédent</a>
+    <% } %>
+    <% if (page < pages) { %>
+      <a class="btn" href="/dashboard/<%= guild.id %>/logs/history?<%= category ? `category=${encodeURIComponent(category)}&` : "" %><%= searchValue ? `search=${encodeURIComponent(searchValue)}&` : "" %>page=<%= page + 1 %>">Suivant</a>
+    <% } %>
+  </div>
+</div>
+<%- include("../partials/sidebar-end") %>

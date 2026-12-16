@@ -1,6 +1,6 @@
 <%- include("../partials/head") %>
 <%- include("../partials/sidebar") %>
-<%- include("../partials/moduleHeader", { headerId: "backups", headerTitle: "Sauvegardes", headerDescription: "Rôles, salons, permissions et paramètres. Chaque code sert aussi de template : <code>/backup charger</code> l'applique sur n'importe quel serveur où se trouve Nocturne (propriétaire du serveur uniquement)." }) %>
+<%- include("../partials/moduleHeader", { headerId: "backups", headerTitle: "Sauvegardes", headerDescription: "Rôles, salons, permissions et paramètres. Chaque code sert aussi de template : <code>+backup charger</code> l'applique sur n'importe quel serveur où se trouve " + botName + " (propriétaire du serveur uniquement)." }) %>
 
 <% if (created) { %><div class="notice">Sauvegarde créée : <code><%= created %></code></div><% } %>
 
@@ -36,5 +36,5 @@
     </table>
   <% } %>
 </div>
-<p class="hint">La restauration se lance depuis Discord avec <code>/backup charger</code> et une confirmation, pour éviter toute erreur de clic.</p>
+<p class="hint">La restauration se lance depuis Discord avec <code>+backup charger</code> et une confirmation, pour éviter toute erreur de clic.</p>
 <%- include("../partials/sidebar-end") %>

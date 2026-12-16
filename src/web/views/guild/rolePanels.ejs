@@ -244,7 +244,7 @@
       else if (t === "select" && its.length) comps.appendChild(el("span", "rp-select", "Choisis tes rôles ▾"));
       else if (t === "reactions") its.forEach(function (it) { var n = emojiNode(it.emoji); if (n) { var rc = el("span", "rp-react"); rc.appendChild(n); rc.appendChild(el("span", "", "1")); comps.appendChild(rc); } });
       body.appendChild(comps);
-      var av = el("img", "dc-avatar"); av.src = "/public/img/nocturne-64.png"; av.alt = "";
+      var av = el("img", "dc-avatar"); av.src = <%- JSON.stringify(botAvatarUrl(64)) %>; av.alt = "";
       msg.appendChild(av); msg.appendChild(body); box.appendChild(msg);
     }
     if (!list.children.length) addRow();

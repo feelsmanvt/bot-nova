@@ -6,7 +6,11 @@ import { registerStrings } from "../../i18n";
 import { embed, errorEmbed, successEmbed } from "../../bot/embeds";
 import type { BotModule } from "../../bot/registry";
 import type { Command } from "../../bot/types";
-import { addBalance, addItem, getInventory, getWallet, nextDailyStreak, richest, setDaily, setWork, transfer, trySpend } from "./service";
+import { grantTemporaryRole } from "../core/roleCommands";
+import { addBalance, addItem, consumeBuffUse, getInventory, getWallet, nextDailyStreak, recordWork, richest, setDaily, setShield, transfer, trySpend } from "./service";
+import { activeBuff, applyBuff, FOODS, JOBS, WORK_LINES, workTipBonus } from "./catalog";
+import { foodByName } from "./petService";
+import { advancedEconomyCommands, advancedEconomyComponents } from "./advanced";
 
 export interface ShopItem {
   id: string;
@@ -15,28 +19,29 @@ export interface ShopItem {
   price: number;
   roleId: string | null;
   stock: number;
+  kind?: "item" | "shield" | "role" | "vip";
+  durationMs?: number;
 }
 
 export interface EconomyConfig {
   currency: string;
   dailyAmount: number;
   dailyStreakBonus: number;
-  workMin: number;
-  workMax: number;
   workCooldownMinutes: number;
-  jobs: string[];
   shop: ShopItem[];
+  /** Roles qui gerent la boutique dans le panel (ex : Animateurs), en plus des moderateurs. */
+  shopManagerRoleIds: string[];
 }
 
 registerModuleDefaults("economy", {
   currency: "🌙",
-  dailyAmount: 200,
+  dailyAmount: 250,
   dailyStreakBonus: 20,
-  workMin: 50,
-  workMax: 150,
-  workCooldownMinutes: 60,
-  jobs: ["Tu as veillé sur la ville endormie", "Tu as rangé les étoiles", "Tu as allumé les réverbères", "Tu as guidé un voyageur égaré", "Tu as écrit un poème au clair de lune"],
-  shop: [],
+  workCooldownMinutes: 120,
+  shop: [
+    { id: "shield", name: "Bouclier anti-rob/kill", description: "Protection contre +rob et +kill pendant 24 heures.", price: 800, roleId: null, stock: 0, kind: "shield", durationMs: 86_400_000 },
+  ],
+  shopManagerRoleIds: [],
 } satisfies EconomyConfig);
 
 registerStrings({
@@ -120,13 +125,20 @@ const fmt = (n: number) => n.toLocaleString("fr-FR");
 const balance: Command = {
   module: "economy",
   data: new SlashCommandBuilder()
-    .setName("balance")
-    .setDescription("Ton solde")
+    .setName("bal")
+    .setDescription("Ton argent : liquide, banque et total")
     .addUserOption((o) => o.setName("membre").setDescription("Membre (toi par défaut)")),
   async execute(interaction, ctx) {
     const user = interaction.options.getUser("membre") ?? interaction.user;
     const w = getWallet(interaction.guildId, user.id);
-    await interaction.reply({ embeds: [embed().setThumbnail(user.displayAvatarURL()).setDescription(ctx.t("eco.balance", { user: user.username, amount: fmt(w.balance), currency: cfgOf(interaction.guildId).currency }))] });
+    const currency = cfgOf(interaction.guildId).currency;
+    await interaction.reply({
+      embeds: [
+        embed().setThumbnail(user.displayAvatarURL()).setDescription(
+          `**${user.username}**\nPorte-monnaie : **${fmt(w.balance)}** ${currency}\nBanque : **${fmt(w.bankBalance)}** ${currency}\nTotal : **${fmt(w.balance + w.bankBalance)}** ${currency}`,
+        ),
+      ],
+    });
   },
 };
 
@@ -137,13 +149,17 @@ const daily: Command = {
     const cfg = cfgOf(interaction.guildId);
     const w = getWallet(interaction.guildId, interaction.user.id);
     const now = Date.now();
-    const streak = nextDailyStreak(w.lastDaily, w.dailyStreak, now);
+    const cooldown = Math.floor(86_400_000 * (activeBuff(w, now)?.type === "cooldown" ? 0.95 : 1));
+    const streak = nextDailyStreak(w.lastDaily, w.dailyStreak, now, cooldown);
     if (streak === null) {
-      return interaction.reply({ embeds: [errorEmbed(ctx.t("eco.daily.wait", { time: formatDuration(w.lastDaily + 86_400_000 - now) }))], flags: MessageFlags.Ephemeral });
+      return interaction.reply({ embeds: [errorEmbed(ctx.t("eco.daily.wait", { time: formatDuration(w.lastDaily + cooldown - now) }))], flags: MessageFlags.Ephemeral });
     }
-    const amount = cfg.dailyAmount + cfg.dailyStreakBonus * Math.min(streak - 1, 30);
+    const baseAmount = cfg.dailyAmount + cfg.dailyStreakBonus * Math.min(streak - 1, 30);
+    const buff = activeBuff(w, now);
+    const amount = applyBuff(baseAmount, buff, "daily", "all_gains");
     setDaily(interaction.guildId, interaction.user.id, now, streak);
     addBalance(interaction.guildId, interaction.user.id, amount);
+    consumeBuffUse(interaction.guildId, interaction.user.id, ["daily", "all_gains"], now);
     await interaction.reply({ embeds: [successEmbed(ctx.t("eco.daily", { amount: fmt(amount), currency: cfg.currency, streak }))] });
   },
 };
@@ -154,14 +170,26 @@ const work: Command = {
   async execute(interaction, ctx) {
     const cfg = cfgOf(interaction.guildId);
     const w = getWallet(interaction.guildId, interaction.user.id);
-    const cooldown = cfg.workCooldownMinutes * 60_000;
     const now = Date.now();
+    if (w.prisonUntil > now) return interaction.reply({ embeds: [errorEmbed(`Tu es en prison jusqu’à <t:${Math.floor(w.prisonUntil / 1000)}:R>.`)], flags: MessageFlags.Ephemeral });
+    const buff = activeBuff(w, now);
+    const cooldown = Math.floor(cfg.workCooldownMinutes * 60_000 * (buff?.type === "cooldown" ? 0.95 : 1));
     if (now - w.lastWork < cooldown) return interaction.reply({ embeds: [errorEmbed(ctx.t("eco.work.wait", { time: formatDuration(w.lastWork + cooldown - now) }))], flags: MessageFlags.Ephemeral });
-    const amount = crypto.randomInt(Math.min(cfg.workMin, cfg.workMax), Math.max(cfg.workMin, cfg.workMax) + 1);
-    const job = cfg.jobs.length ? cfg.jobs[crypto.randomInt(cfg.jobs.length)] : "Tu as travaillé";
-    setWork(interaction.guildId, interaction.user.id, now);
-    addBalance(interaction.guildId, interaction.user.id, amount);
-    await interaction.reply({ embeds: [successEmbed(ctx.t("eco.work", { job, amount: fmt(amount), currency: cfg.currency }))] });
+    const job = JOBS[w.jobId - 1] ?? JOBS[0];
+    if (job.risky && crypto.randomInt(100) >= 70 + (buff?.type === "risk" ? buff.percent : 0)) {
+      recordWork(interaction.guildId, interaction.user.id, now, 0);
+      return interaction.reply({ embeds: [errorEmbed(`Ton travail de ${job.name} a échoué. Réessaie après le délai de travail.`)] });
+    }
+    const baseAmount = crypto.randomInt(job.min, job.max + 1);
+    const amount = applyBuff(baseAmount, buff, "work", "xp_work", "all_gains");
+    const tip = workTipBonus(job, amount, buff, crypto.randomInt(100));
+    const total = amount + tip;
+    recordWork(interaction.guildId, interaction.user.id, now, total);
+    addBalance(interaction.guildId, interaction.user.id, total);
+    consumeBuffUse(interaction.guildId, interaction.user.id, ["work", "xp_work", "all_gains"], now);
+    const lines = WORK_LINES[job.id] ?? [];
+    const line = lines.length ? `Tu as ${lines[crypto.randomInt(lines.length)]}` : `Tu as travaillé comme ${job.name}`;
+    await interaction.reply({ embeds: [successEmbed(`💼 **${job.name}** · ${line} et gagné **${fmt(amount)}** ${cfg.currency}${tip ? ` + **${fmt(tip)}** de pourboire 🍸` : ""}.`)] });
   },
 };
 
@@ -195,7 +223,7 @@ const shop: Command = {
         price: fmt(i.price),
         currency: cfg.currency,
         stock: i.stock > 0 ? ctx.t("eco.shop.stock", { stock: i.stock }) : "",
-        description: (i.roleId ? `<@&${i.roleId}> ` : "") + (i.description || ""),
+        description: `${i.roleId ? `<@&${i.roleId}> ` : ""}${i.description || ""}${i.durationMs ? ` · durée : ${formatDuration(i.durationMs)}` : ""}`,
       }),
     );
     await interaction.reply({ embeds: [embed().setTitle(ctx.t("eco.shop.title")).setDescription(lines.join("\n\n") || ctx.t("eco.shop.empty"))], allowedMentions: { parse: [] } });
@@ -211,15 +239,38 @@ const buy: Command = {
   async execute(interaction, ctx) {
     const cfg = cfgOf(interaction.guildId);
     const query = interaction.options.getString("article", true).toLowerCase().trim();
+    const food = foodByName(query);
+    if (food) {
+      if (!trySpend(interaction.guildId, interaction.user.id, food.price)) {
+        return interaction.reply({ embeds: [errorEmbed(ctx.t("eco.poor", { balance: fmt(getWallet(interaction.guildId, interaction.user.id).balance), currency: cfg.currency }))], flags: MessageFlags.Ephemeral });
+      }
+      addItem(interaction.guildId, interaction.user.id, food.id);
+      return interaction.reply({ embeds: [successEmbed(`Tu as acheté **${food.name}** pour **${fmt(food.price)}** ${cfg.currency}.`)] });
+    }
     const item = cfg.shop.find((i) => i.name.toLowerCase() === query) ?? cfg.shop.find((i) => i.name.toLowerCase().includes(query));
     if (!item) return interaction.reply({ embeds: [errorEmbed(ctx.t("eco.buy.notFound"))], flags: MessageFlags.Ephemeral });
     if (item.roleId && interaction.member.roles.cache.has(item.roleId)) return interaction.reply({ embeds: [errorEmbed(ctx.t("eco.buy.owned"))], flags: MessageFlags.Ephemeral });
     if (item.stock < 0) return interaction.reply({ embeds: [errorEmbed(ctx.t("eco.buy.soldOut"))], flags: MessageFlags.Ephemeral });
+    if ((item.kind === "role" || item.kind === "vip") && !item.roleId) return interaction.reply({ embeds: [errorEmbed("Cet article n’a pas encore de rôle : le staff doit le choisir dans le panel.")], flags: MessageFlags.Ephemeral });
     if (!trySpend(interaction.guildId, interaction.user.id, item.price)) {
       return interaction.reply({ embeds: [errorEmbed(ctx.t("eco.poor", { balance: fmt(getWallet(interaction.guildId, interaction.user.id).balance), currency: cfg.currency }))], flags: MessageFlags.Ephemeral });
     }
-    if (item.roleId && interaction.guild.roles.cache.get(item.roleId)?.editable) await interaction.member.roles.add(item.roleId, "Achat en boutique").catch(() => null);
-    else addItem(interaction.guildId, interaction.user.id, item.id);
+    try {
+      if (item.kind === "shield") {
+        setShield(interaction.guildId, interaction.user.id, Date.now() + (item.durationMs ?? 86_400_000));
+      } else if (item.roleId) {
+        const role = interaction.guild.roles.cache.get(item.roleId);
+        if (!role) throw new Error("Le rôle de l’article n’existe plus.");
+        const duration = item.durationMs ?? (item.kind === "role" || item.kind === "vip" ? 7 * 86_400_000 : 0);
+        if (duration) await grantTemporaryRole(interaction.member, role, duration, "Achat en boutique");
+        else await interaction.member.roles.add(role, "Achat en boutique");
+      } else {
+        addItem(interaction.guildId, interaction.user.id, item.id);
+      }
+    } catch (error) {
+      addBalance(interaction.guildId, interaction.user.id, item.price);
+      return interaction.reply({ embeds: [errorEmbed(`Achat annulé : ${(error as Error).message}`)], flags: MessageFlags.Ephemeral });
+    }
     // Stock limite : 0 = illimite ; un stock positif diminue a chaque achat (-1 = epuise).
     if (item.stock > 0) {
       const remaining = item.stock - 1;
@@ -231,58 +282,51 @@ const buy: Command = {
 
 const inventory: Command = {
   module: "economy",
-  data: new SlashCommandBuilder().setName("inventaire").setDescription("Tes objets"),
+  data: new SlashCommandBuilder().setName("inv").setDescription("Ton inventaire : nourritures et objets achetés"),
   async execute(interaction, ctx) {
     const cfg = cfgOf(interaction.guildId);
-    const lines = getInventory(interaction.guildId, interaction.user.id).map((i) => `• ${cfg.shop.find((s) => s.id === i.itemId)?.name ?? i.itemId} × ${i.quantity}`);
-    await interaction.reply({ embeds: [embed().setTitle(ctx.t("eco.inventory.title", { user: interaction.user.username })).setDescription(lines.join("\n") || ctx.t("eco.inventory.empty"))], flags: MessageFlags.Ephemeral });
+    const lines = getInventory(interaction.guildId, interaction.user.id).map((item) => {
+      const food = FOODS.find((entry) => entry.id === item.itemId);
+      return { food: !!food, line: `• ${food ? `${food.name} · rang ${food.rank}` : cfg.shop.find((shopItem) => shopItem.id === item.itemId)?.name ?? item.itemId} × ${item.quantity}` };
+    });
+    const foods = lines.filter((l) => l.food).map((l) => l.line);
+    const objects = lines.filter((l) => !l.food).map((l) => l.line);
+    const body = [foods.length ? `**🍖 Nourritures** (pour \`+feed\`)\n${foods.join("\n")}` : "", objects.length ? `**🎁 Objets**\n${objects.join("\n")}` : ""].filter(Boolean).join("\n\n");
+    await interaction.reply({ embeds: [embed().setTitle(ctx.t("eco.inventory.title", { user: interaction.user.username })).setDescription(body || ctx.t("eco.inventory.empty"))], flags: MessageFlags.Ephemeral });
   },
 };
 
-const top: Command = {
-  module: "economy",
-  data: new SlashCommandBuilder().setName("riches").setDescription("Classement des plus riches"),
-  async execute(interaction, ctx) {
-    const cfg = cfgOf(interaction.guildId);
-    const medals = ["🥇", "🥈", "🥉"];
-    const lines = richest(interaction.guildId).map((r, i) => `${medals[i] ?? `**${i + 1}.**`} <@${r.userId}> — ${fmt(r.balance)} ${cfg.currency}`);
-    await interaction.reply({ embeds: [embed().setTitle(ctx.t("eco.top.title")).setDescription(lines.join("\n") || ctx.t("eco.top.empty"))], allowedMentions: { parse: [] } });
-  },
-};
-
-const ecoAdmin: Command = {
-  module: "economy",
-  data: new SlashCommandBuilder()
-    .setName("eco")
-    .setDescription("Ajuster le solde d'un membre (staff)")
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
-    .addUserOption((o) => o.setName("membre").setDescription("Membre").setRequired(true))
-    .addIntegerOption((o) => o.setName("montant").setDescription("Montant à ajouter (négatif pour retirer)").setRequired(true)),
-  async execute(interaction, ctx) {
-    const user = interaction.options.getUser("membre", true);
-    const amount = addBalance(interaction.guildId, user.id, interaction.options.getInteger("montant", true));
-    await interaction.reply({ embeds: [successEmbed(ctx.t("eco.admin", { user: `<@${user.id}>`, amount: fmt(amount), currency: cfgOf(interaction.guildId).currency }))], flags: MessageFlags.Ephemeral });
-  },
-};
+function topCommand(name: "argent-top" | "top-argent"): Command {
+  return {
+    module: "economy",
+    data: new SlashCommandBuilder().setName(name).setDescription("Classement des plus riches (liquide + banque)"),
+    async execute(interaction, ctx) {
+      const cfg = cfgOf(interaction.guildId);
+      const medals = ["🥇", "🥈", "🥉"];
+      const lines = richest(interaction.guildId).map((r, i) => `${medals[i] ?? `**${i + 1}.**`} <@${r.userId}> — ${fmt(r.balance)} ${cfg.currency}`);
+      await interaction.reply({ embeds: [embed().setTitle(ctx.t("eco.top.title")).setDescription(lines.join("\n") || ctx.t("eco.top.empty"))], allowedMentions: { parse: [] } });
+    },
+  };
+}
 
 export const economyModule: BotModule = {
   id: "economy",
   name: "Économie",
-  description: "Monnaie du serveur, /daily avec série, /work, /pay, boutique de rôles et d'objets, inventaire.",
+  description: "Monnaie du serveur, +daily avec série, +work, +pay, boutique de rôles et d'objets, inventaire.",
   toggleable: true,
-  commands: [balance, daily, work, pay, shop, buy, inventory, top, ecoAdmin],
+  commands: [balance, daily, work, pay, shop, buy, inventory, topCommand("argent-top"), topCommand("top-argent"), ...advancedEconomyCommands],
   events: [],
+  components: advancedEconomyComponents,
   settings: {
     title: "Économie",
-    description: "Commandes : <code>/balance</code> <code>/daily</code> <code>/work</code> <code>/pay</code> <code>/boutique</code> <code>/acheter</code> <code>/inventaire</code> <code>/riches</code> <code>/eco</code> (staff).",
+    description:
+      "Argent liquide et banque (<code>+bal</code> <code>+dep</code> <code>+ret</code>), <code>+daily</code> <code>+weekly</code> <code>+work</code> avec 25 métiers (<code>+job</code>), <code>+rob</code> <code>+robbank</code> <code>+kill</code>, animaux (<code>+pets</code>), entreprises (<code>+ent-creer</code>…), boutique. Admins : <code>+addmoney</code> <code>+removemoney</code> <code>+eco-reset</code>. Explications complètes : page /docs.",
     fields: [
       { key: "currency", type: "text", label: "Symbole de la monnaie", max: 20 },
-      { key: "dailyAmount", type: "number", label: "Montant du /daily", min: 0, max: 1000000 },
+      { key: "dailyAmount", type: "number", label: "Montant du +daily", min: 0, max: 1000000 },
       { key: "dailyStreakBonus", type: "number", label: "Bonus par jour de série (30 jours max)", min: 0, max: 100000 },
-      { key: "workMin", type: "number", label: "Gain minimum du /work", min: 0, max: 1000000 },
-      { key: "workMax", type: "number", label: "Gain maximum du /work", min: 0, max: 1000000 },
-      { key: "workCooldownMinutes", type: "number", label: "Délai entre deux /work (minutes)", min: 1, max: 10080 },
-      { key: "jobs", type: "strings", label: "Phrases du /work (une par ligne)" },
+      { key: "workCooldownMinutes", type: "number", label: "Délai entre deux +work (minutes)", min: 1, max: 10080 },
+      { key: "shopManagerRoleIds", type: "roles", label: "Rôles qui gèrent la boutique dans le panel (ex : Animateurs)", hint: "En plus des modérateurs. Ces rôles voient seulement la page Boutique du panel." },
       {
         key: "shop",
         type: "list",
@@ -293,7 +337,9 @@ export const economyModule: BotModule = {
           { key: "id", type: "id" },
           { key: "description", type: "text", label: "Description" },
           { key: "price", type: "number", label: "Prix", min: 0, max: 100000000 },
+          { key: "kind", type: "select", label: "Type d’article", options: [["item", "Objet"], ["shield", "Bouclier"], ["role", "Rôle temporaire"], ["vip", "Grade VIP"]] },
           { key: "roleId", type: "role", label: "Rôle donné à l'achat (vide = objet d'inventaire)" },
+          { key: "durationMs", type: "duration", label: "Durée du rôle ou du bouclier" },
           { key: "stock", type: "number", label: "Stock (0 = illimité, -1 = épuisé)", min: -1, max: 100000 },
         ],
       },

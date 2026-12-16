@@ -1,7 +1,7 @@
 {
   "name": "bot-nocturne",
   "version": "0.1.0",
-  "description": "Nocturne : bot Discord prive tout-en-un avec dashboard web (nocturne.velox-panel.org)",
+  "description": "Nocturne : bot Discord prive tout-en-un avec dashboard web (nova.velox-panel.org)",
   "private": true,
   "type": "commonjs",
   "main": "dist/index.js",

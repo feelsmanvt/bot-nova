@@ -1,4 +1,5 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, ModalBuilder, PermissionFlagsBits, TextInputBuilder, TextInputStyle, type Guild } from "discord.js";
+import { isBotOwner } from "../../bot/owners";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, ModalBuilder, PermissionFlagsBits, SlashCommandBuilder, TextInputBuilder, TextInputStyle, type Guild } from "discord.js";
 import { db } from "../../db";
 import { moduleConfig, registerModuleDefaults } from "../../core/guildConfig";
 import { registerStrings } from "../../i18n";
@@ -6,7 +7,7 @@ import { contextFor } from "../../bot/context";
 import { COLORS, errorEmbed, successEmbed } from "../../bot/embeds";
 import { disabledComponents } from "../../bot/components";
 import type { BotModule } from "../../bot/registry";
-import type { ComponentHandler } from "../../bot/types";
+import type { Command, ComponentHandler } from "../../bot/types";
 import { logCard } from "../logs/card";
 
 export interface AppealsConfig {
@@ -38,6 +39,9 @@ registerStrings({
     "appeal.error.handled": "Cet appel a déjà été traité.",
     "appeal.sanction.ban": "Bannissement",
     "appeal.sanction.mute": "Mute",
+    "appeal.list.none": "Aucune contestation en attente.",
+    "appeal.list.header": "**{count}** contestation(s) en attente :",
+    "appeal.list.more": "… et {count} autre(s), plus anciennes. Traite celles-ci puis relance la commande.",
   },
   en: {
     "module.appeals": "Appeals",
@@ -54,6 +58,9 @@ registerStrings({
     "appeal.error.handled": "This appeal has already been handled.",
     "appeal.sanction.ban": "Ban",
     "appeal.sanction.mute": "Mute",
+    "appeal.list.none": "No pending appeals.",
+    "appeal.list.header": "**{count}** pending appeal(s):",
+    "appeal.list.more": "… and {count} more. Handle these, then run the command again.",
   },
   es: {
     "module.appeals": "Apelaciones",
@@ -70,6 +77,9 @@ registerStrings({
     "appeal.error.handled": "Esta apelación ya ha sido gestionada.",
     "appeal.sanction.ban": "Baneo",
     "appeal.sanction.mute": "Silencio",
+    "appeal.list.none": "No hay apelaciones pendientes.",
+    "appeal.list.header": "**{count}** apelación(es) pendiente(s):",
+    "appeal.list.more": "… y {count} más. Gestiona estas y vuelve a lanzar el comando.",
   },
 });
 
@@ -111,6 +121,28 @@ export function canAppeal(guildId: string, userId: string, cooldownHours: number
   return now - last.created_at >= cooldownHours * 3_600_000;
 }
 
+/** Carte d'un appel avec les boutons Accepter / Refuser du staff. */
+export function appealMessage(guildId: string, appeal: Pick<AppealRow, "id" | "user_id" | "username" | "sanction" | "message" | "created_at">, avatarUrl: string) {
+  const { t } = contextFor(guildId);
+  const card = logCard({
+    target: { id: appeal.user_id, username: appeal.username, avatarUrl },
+    color: COLORS.warning,
+    headline: t("appeal.card.title", { id: appeal.id, sanction: t(`appeal.sanction.${appeal.sanction}`) }),
+    block: appeal.message,
+    footer: [`<t:${Math.floor(appeal.created_at / 1000)}:f>`],
+  });
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder().setCustomId(`apl:accept:${appeal.id}`).setLabel(t("appeal.accept")).setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(`apl:refuse:${appeal.id}`).setLabel(t("appeal.refuse")).setStyle(ButtonStyle.Danger),
+  );
+  return { components: [card, row], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } } as const;
+}
+
+/** Appels en attente d'une decision, du plus ancien au plus recent. */
+export function pendingAppeals(guildId: string): AppealRow[] {
+  return db().prepare("SELECT * FROM appeals WHERE guild_id = ? AND status = 'pending' ORDER BY created_at ASC").all(guildId) as unknown as AppealRow[];
+}
+
 /** Enregistre un appel depuis la page web et le publie pour le staff. */
 export async function submitAppeal(guild: Guild, user: { id: string; username: string; avatarUrl: string }, sanction: "ban" | "mute", message: string): Promise<number> {
   const result = db()
@@ -120,19 +152,8 @@ export async function submitAppeal(guild: Guild, user: { id: string; username: s
   const cfg = moduleConfig<AppealsConfig>(guild.id, "appeals");
   const channel = cfg.reviewChannelId ? guild.channels.cache.get(cfg.reviewChannelId) : null;
   if (channel?.isTextBased()) {
-    const { t } = contextFor(guild.id);
-    const card = logCard({
-      target: { id: user.id, username: user.username, avatarUrl: user.avatarUrl },
-      color: COLORS.warning,
-      headline: t("appeal.card.title", { id, sanction: t(`appeal.sanction.${sanction}`) }),
-      block: message,
-      footer: [`<t:${Math.floor(Date.now() / 1000)}:f>`],
-    });
-    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder().setCustomId(`apl:accept:${id}`).setLabel(t("appeal.accept")).setStyle(ButtonStyle.Success),
-      new ButtonBuilder().setCustomId(`apl:refuse:${id}`).setLabel(t("appeal.refuse")).setStyle(ButtonStyle.Danger),
-    );
-    await channel.send({ components: [card, row], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } }).catch(() => null);
+    const now = Date.now();
+    await channel.send(appealMessage(guild.id, { id, user_id: user.id, username: user.username, sanction, message: message.slice(0, 2000), created_at: now }, user.avatarUrl)).catch(() => null);
   }
   return id;
 }
@@ -160,7 +181,7 @@ const component: ComponentHandler = {
   prefix: "apl",
   module: "appeals",
   async handle(interaction, ctx, [action, rawId, decision]) {
-    if (!interaction.member.permissions.has(PermissionFlagsBits.BanMembers) && !interaction.member.permissions.has(PermissionFlagsBits.ModerateMembers)) {
+    if (!isBotOwner(interaction.user.id) && !interaction.member.permissions.has(PermissionFlagsBits.BanMembers)) {
       return interaction.reply({ embeds: [errorEmbed(ctx.t("tickets.error.staff"))], flags: MessageFlags.Ephemeral });
     }
     const id = Number(rawId);
@@ -186,12 +207,36 @@ const component: ComponentHandler = {
   },
 };
 
+/** Au plus ce nombre de cartes par commande, pour ne pas inonder le salon. */
+const MAX_LISTED = 20;
+
+const appels: Command = {
+  module: "appeals",
+  data: new SlashCommandBuilder()
+    .setName("appels")
+    .setDescription("Envoyer ici toutes les contestations de sanction en attente")
+    .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers),
+  async execute(interaction, ctx) {
+    const pending = pendingAppeals(interaction.guildId);
+    if (!pending.length) return interaction.reply({ embeds: [successEmbed(ctx.t("appeal.list.none"))] });
+    const channel = interaction.channel;
+    if (!channel || !("send" in channel)) return interaction.reply({ embeds: [errorEmbed(ctx.t("common.error"))] });
+    await interaction.reply({ content: ctx.t("appeal.list.header", { count: pending.length }) });
+    for (const appeal of pending.slice(0, MAX_LISTED)) {
+      const user = await interaction.client.users.fetch(appeal.user_id).catch(() => null);
+      const avatar = user?.displayAvatarURL({ size: 128 }) ?? interaction.client.user.displayAvatarURL({ size: 128 });
+      await channel.send(appealMessage(interaction.guildId, appeal, avatar)).catch(() => null);
+    }
+    if (pending.length > MAX_LISTED) await channel.send({ content: ctx.t("appeal.list.more", { count: pending.length - MAX_LISTED }) }).catch(() => null);
+  },
+};
+
 export const appealsModule: BotModule = {
   id: "appeals",
   name: "Appels",
   description: "Formulaire web pour contester un ban ou un mute, décision du staff par boutons.",
   toggleable: true,
-  commands: [],
+  commands: [appels],
   components: [component],
   events: [],
   settings: {

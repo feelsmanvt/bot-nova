@@ -23,9 +23,13 @@ export function commandBodies() {
   }));
 }
 
+/**
+ * Les commandes passent par le prefixe « + » (voir prefix.ts) : on retire les commandes slash de Discord
+ * pour qu'elles n'apparaissent plus dans le menu « / ».
+ */
 export async function deployCommands(): Promise<number> {
   if (!config.token || !config.clientId) throw new Error("DISCORD_TOKEN et CLIENT_ID sont requis");
-  const body = commandBodies();
+  const body: unknown[] = [];
   const rest = new REST().setToken(config.token);
   await rest.put(Routes.applicationCommands(config.clientId), { body });
   const guilds = (await rest.get(Routes.userGuilds()).catch(() => [])) as { id: string; name: string }[];
@@ -42,7 +46,7 @@ export async function deployCommands(): Promise<number> {
 
 if (require.main === module) {
   deployCommands()
-    .then((n) => logger.info(`${n} commandes deployees globalement (tous les serveurs)`))
+    .then(() => logger.info("Commandes slash retirees de Discord : les commandes passent par le prefixe +"))
     .catch((err) => {
       logger.error("Deploiement des commandes impossible :", (err as Error).message);
       process.exit(1);

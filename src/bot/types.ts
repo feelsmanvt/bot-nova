@@ -19,6 +19,8 @@ export interface Command {
   /** Module auquel appartient la commande (desactivable depuis le dashboard). */
   module: string;
   data: { name: string; toJSON(): RESTPostAPIChatInputApplicationCommandsJSONBody };
+  /** Autre permission qui suffit aussi (ex : +kick ouvert a ceux qui peuvent bannir). */
+  orPermission?: bigint;
   execute(interaction: ChatInputCommandInteraction<"cached">, ctx: CommandContext): Promise<unknown>;
 }
 

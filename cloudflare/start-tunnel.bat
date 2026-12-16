@@ -1,9 +1,9 @@
 @echo off
-title Tunnel nocturne.velox-panel.org
+title Tunnel nova.velox-panel.org
 cd /d "%~dp0"
 
 if not exist "config.yml" (
-  echo [tunnel] Configuration absente : creation du tunnel Nocturne...
+  echo [tunnel] Configuration absente : creation du tunnel...
   powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0setup-tunnel.ps1"
   if errorlevel 1 (pause & exit /b 1)
 )

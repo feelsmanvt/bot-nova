@@ -6,6 +6,7 @@ import { commands } from "../src/bot/registry";
 import { purgeMatches } from "../src/modules/moderation/commands";
 import { caseCard } from "../src/modules/moderation/actions";
 import { logCard } from "../src/modules/logs/card";
+import { logContent, saveWebLog, countWebLogs, listWebLogs } from "../src/modules/logs/history";
 import { t } from "../src/i18n";
 import { checkHierarchy } from "../src/modules/moderation/hierarchy";
 import { activeStrikePoints, createCase, deactivateCase, escalationFor, getCase, listCases } from "../src/modules/moderation/service";
@@ -114,6 +115,28 @@ test("carte de log generique : avec membre, sans membre, blocs avant/apres", () 
   assert.match(JSON.stringify(noTarget), /## Serveur/);
 });
 
+test("historique du panel : extrait le texte des cartes et filtre les entrees par serveur", () => {
+  const card = logCard({ title: "Serveur", color: 1, headline: "Membre banni", block: "spam", footer: [] });
+  const content = logContent(card.toJSON());
+  assert.match(content, /Membre banni/);
+  assert.match(content, /spam/);
+  const before = countWebLogs("history-guild", "moderation");
+  saveWebLog("history-guild", "moderation", content, 1234);
+  saveWebLog("different-guild", "moderation", "secret", 1235);
+  assert.equal(countWebLogs("history-guild", "moderation"), before + 1);
+  assert.deepEqual(listWebLogs("history-guild", 10, 0, "moderation").at(0), {
+    id: listWebLogs("history-guild", 1, 0, "moderation")[0].id,
+    category: "moderation",
+    content,
+    createdAt: 1234,
+  });
+  assert.deepEqual(listWebLogs("history-guild", 10, 0, "members"), []);
+  saveWebLog("history-guild", "server", "Salon #annonces créé", 1235);
+  assert.equal(countWebLogs("history-guild", "moderation", "BANNI"), before + 1);
+  assert.equal(listWebLogs("history-guild", 10, 0, "server", "ANNONCES")[0].content, "Salon #annonces créé");
+  assert.deepEqual(listWebLogs("history-guild", 10, 0, "moderation", "annonces"), []);
+});
+
 test("carte de log d'une sanction : PP, duree, raison et statut du MP", () => {
   const ctx = { t: (key: string, vars: Record<string, string | number> = {}) => t("fr", key, vars) };
   const c = createCase({ guildId: GUILD, type: "mute", userId: "638039731300728887", moderatorId: "42", reason: "spam ```x```", durationMs: 60_000, now: 1_000_000 });
@@ -126,4 +149,55 @@ test("carte de log d'une sanction : PP, duree, raison et statut du MP", () => {
   assert.match(json, /Le DM n'a pas été envoyé/);
   assert.match(json, new RegExp(`#${c.caseNumber}\` • Mod : <@42>`));
   assert.doesNotMatch(JSON.stringify(caseCard(c, user as never, ctx, null).toJSON()), /DM/, "pas de ligne MP quand sans objet");
+});
+test("unwarn : dernier avertissement actif, ou dossier precis du membre", async () => {
+  const { warnToRemove } = await import("../src/modules/moderation/service");
+  const base = { id: 0, guildId: "g", moderatorId: "m", reason: null, points: 1, durationMs: null, expiresAt: null, createdAt: 0 };
+  const cases = [
+    { ...base, caseNumber: 1, type: "warn" as const, userId: "u", active: true },
+    { ...base, caseNumber: 2, type: "ban" as const, userId: "u", active: true },
+    { ...base, caseNumber: 3, type: "warn" as const, userId: "u", active: false },
+    { ...base, caseNumber: 4, type: "warn" as const, userId: "u", active: true },
+    { ...base, caseNumber: 5, type: "warn" as const, userId: "autre", active: true },
+  ];
+  assert.equal(warnToRemove(cases, "u", null)?.caseNumber, 4);
+  assert.equal(warnToRemove(cases, "u", 1)?.caseNumber, 1);
+  assert.equal(warnToRemove(cases, "u", 2), null, "pas un avertissement");
+  assert.equal(warnToRemove(cases, "u", 3), null, "deja retire");
+  assert.equal(warnToRemove(cases, "u", 5), null, "autre membre");
+  assert.equal(warnToRemove([], "u", null), null);
+});
+
+test("anti double compte : IP chiffree, comptes lies et bans definitifs", async () => {
+  const { normalizeIp, hashIp, recordIp, accountsSharingIp, isPermanentBan } = await import("../src/modules/verification/altGuard");
+  const { createCase } = await import("../src/modules/moderation/service");
+  assert.equal(normalizeIp("126.1.1.1"), "126.1.1.1");
+  assert.equal(normalizeIp("::ffff:126.1.1.1"), "126.1.1.1");
+  assert.equal(normalizeIp("2a01:cb00:1234:5600:aaaa:bbbb:cccc:dddd"), "2a01:cb00:1234:5600::/64");
+  assert.equal(normalizeIp("2a01:cb00:1234:5600::1"), "2a01:cb00:1234:5600::/64", "meme abonne IPv6");
+  assert.equal(normalizeIp(""), null);
+  const h = hashIp("126.1.1.1", "secret")!;
+  assert.match(h, /^[0-9a-f]{64}$/);
+  assert.doesNotMatch(h, /126/, "l'IP n'apparait pas en clair");
+  assert.equal(hashIp("126.1.1.1", "secret"), h);
+  assert.notEqual(hashIp("126.1.1.2", "secret"), h);
+
+  const g = "alt-guild";
+  recordIp(g, "batman", h);
+  recordIp(g, "machin", h);
+  recordIp(g, "autre", hashIp("8.8.8.8", "secret")!);
+  recordIp("autre-serveur", "robin", h);
+  assert.deepEqual(accountsSharingIp(g, "batman"), ["machin"]);
+  assert.deepEqual(accountsSharingIp(g, "nouveau", h), ["batman", "machin"].filter((x) => accountsSharingIp(g, "nouveau", h).includes(x)));
+  assert.equal(accountsSharingIp(g, "nouveau", h).length, 2);
+  assert.deepEqual(accountsSharingIp(g, "autre"), [], "IP differente");
+  recordIp(g, "vieux", hashIp("9.9.9.9", "secret")!, Date.now() - 200 * 24 * 60 * 60 * 1000);
+  recordIp(g, "frais", hashIp("9.9.9.9", "secret")!);
+  assert.deepEqual(accountsSharingIp(g, "frais"), [], "empreintes de plus de 180 jours effacees");
+
+  assert.equal(isPermanentBan(g, "batman"), true, "ban sans dossier (fait dans Discord) = definitif");
+  createCase({ guildId: g, type: "tempban", userId: "temp", moderatorId: "m", reason: null, durationMs: 3_600_000 });
+  assert.equal(isPermanentBan(g, "temp"), false);
+  createCase({ guildId: g, type: "ban", userId: "temp", moderatorId: "m", reason: null });
+  assert.equal(isPermanentBan(g, "temp"), true, "le dernier ban compte");
 });
