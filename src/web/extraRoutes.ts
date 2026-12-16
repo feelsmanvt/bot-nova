@@ -45,6 +45,7 @@ export function registerExtraRoutes(app: express.Express, guildRouter: express.R
       .filter((role) => role.id !== guild.id && !role.managed)
       .sort((a, b) => b.position - a.position)
       .map((role) => ({ id: role.id, name: role.name, editable: role.editable })),
+    managerRoleIds: ((getGuildConfig(guild.id).economy as { shopManagerRoleIds?: string[] } | undefined)?.shopManagerRoleIds ?? []),
     formatDuration,
     error,
   });
@@ -60,6 +61,15 @@ export function registerExtraRoutes(app: express.Express, guildRouter: express.R
     const currentItems = economy.shop ?? [];
     const editableRoleIds = new Set([...guild.roles.cache.values()].filter((role) => role.editable).map((role) => role.id));
 
+    // Roles Animateurs : seuls ceux qui gerent le serveur les choisissent (un animateur ne s'ajoute pas d'autres roles).
+    if (req.body.action === "managers") {
+      if (!res.locals.canManageGuild) return res.status(403).render("guild/shop", shopView(guild, currentItems, "Seuls ceux qui gèrent le serveur choisissent les animateurs."));
+      const raw = req.body.managers;
+      const ids = (Array.isArray(raw) ? raw : raw ? [raw] : []).map(String).filter((id) => id !== guild.id && guild.roles.cache.has(id)).slice(0, 25);
+      replaceGuildConfigSection(guild.id, "economy", { ...economy, shopManagerRoleIds: [...new Set(ids)] });
+      return res.redirect(`/dashboard/${guild.id}/economy/shop?saved=1`);
+    }
+
     if (typeof req.body.deleteId === "string" && req.body.deleteId) {
       const next = currentItems.filter((item) => item.id !== req.body.deleteId);
       if (next.length === currentItems.length) {
@@ -69,6 +79,13 @@ export function registerExtraRoutes(app: express.Express, guildRouter: express.R
       return res.redirect(`/dashboard/${guild.id}/economy/shop?saved=1`);
     }
 
+    // L'identifiant est interne : genere a partir du nom pour un nouvel article.
+    if (req.body.action === "add" && req.body.newItem && typeof req.body.newItem === "object" && !String(req.body.newItem.id ?? "").trim()) {
+      const slug = String(req.body.newItem.name ?? "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || "article";
+      let id = slug;
+      for (let n = 2; currentItems.some((item) => item.id.toLowerCase() === id); n++) id = `${slug}-${n}`;
+      req.body.newItem.id = id;
+    }
     const submitted = req.body.action === "add" ? [req.body.newItem] : req.body.items;
     const parsed = parseShopItems(submitted, editableRoleIds);
     if (parsed.error || !parsed.items) {
