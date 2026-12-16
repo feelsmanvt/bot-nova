@@ -23,7 +23,7 @@ export interface CommandDoc {
 export const COMMAND_DOCS: Record<string, CommandDoc> = {
   // ---- Général ----
   ping: { use: "Vérifie que le bot répond et affiche sa latence.", ex: [["+ping", "affiche le temps de réponse du bot"]] },
-  aide: { use: "Envoie en message privé la liste des commandes, ou l’aide d’une catégorie.", ex: [["+aide", "reçoit toute l’aide en MP"], ["+aide pets", "reçoit l’aide des animaux en MP"]] },
+  aide: { use: "Envoie l'aide en message privé : un seul message avec un menu pour choisir une ou plusieurs catégories (économie, XP, animaux…) et des boutons pour tourner les pages.", ex: [["+aide", "ouvre l'accueil de l'aide en MP"], ["+aide economie", "ouvre directement l'aide de l'économie"]] },
   tuto: { use: "Envoie en privé un tutoriel pas à pas sur l’économie, les animaux, les actions risquées et les entreprises.", ex: [["+tuto", "reçoit les quatre étapes du tutoriel en MP"]] },
   langue: { use: "Change la langue des réponses du bot sur ce serveur.", ex: [["+langue fr", "le bot répond en français"], ["+langue en", "le bot répond en anglais"]] },
   dashboard: {

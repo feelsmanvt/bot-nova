@@ -24,7 +24,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "**Classements** : `+argent-top`, `+work-top`, `+xp-top`.",
       "**Admins** : `+addmoney`, `+removemoney`, et `+eco-reset` avec un bouton de confirmation.",
       "**Animateurs** : dans le panel (module Économie), choisis les rôles qui gèrent la boutique ; ils ne voient que la page Boutique.",
-      "**Aide** : `+tuto` et `+aide [type]` t'envoient les explications en message privé.",
+      "**Aide** : `+aide` t'envoie un seul message privé avec un menu pour choisir une ou plusieurs catégories (économie, XP, animaux, modération…) et des boutons ◀ ▶ pour tourner les pages. `+tuto` envoie le tutoriel en MP.",
       "**Mentions** : `+last ping` liste tes 5 dernières mentions avec un bouton pour aller y répondre.",
       "**Snipe** : `+snipe` montre le dernier message supprimé du salon.",
       "**Doubles comptes** : quand un membre est banni, ses doubles comptes connus sont bannis aussi et le bot l'annonce.",
