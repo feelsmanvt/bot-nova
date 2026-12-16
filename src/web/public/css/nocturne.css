@@ -477,3 +477,20 @@ select.pk-native { display: none !important; }
 .rp-emoji-grid img { width: 26px; height: 26px; object-fit: contain; }
 @media (max-width: 1250px) { .rp-layout { grid-template-columns: 1fr; } .rp-list { position: static; flex-direction: row; flex-wrap: wrap; } .rp-preview-col { position: static; } }
 @media (max-width: 760px) { .rp-row { grid-template-columns: 1fr 1fr; } }
+
+/* ---------- Boutique de l'economie ---------- */
+.shop-intro { margin: 4px 0 14px; font-size: 13.5px; }
+.shop-count { font-size: 13px; font-weight: 500; }
+.shop-item { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel); padding: 14px 16px 16px; margin-bottom: 12px; }
+.shop-item-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--line-soft); }
+.shop-item-head strong { font-size: 15px; margin-right: 4px; }
+.shop-item-head .btn { margin-left: auto; }
+.shop-badge { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--chip); color: var(--muted); border: 1px solid var(--line); }
+.shop-badge.off { color: var(--red); border-color: rgba(224, 108, 102, 0.35); }
+.shop-fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr); gap: 0 14px; }
+.shop-fields input, .shop-fields select, .shop-fields textarea { max-width: none; }
+.shop-fields .sf-role { grid-column: span 2; }
+.shop-fields .sf-duration { grid-column: span 2; }
+.shop-fields .sf-desc { grid-column: 1 / -1; }
+.shop-fields [hidden] { display: none; }
+@media (max-width: 760px) { .shop-fields { grid-template-columns: 1fr 1fr; } .shop-fields .sf-name, .shop-fields .sf-kind { grid-column: 1 / -1; } }
