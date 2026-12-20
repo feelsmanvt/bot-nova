@@ -404,4 +404,122 @@ export const migrations: string[] = [
   );
   CREATE INDEX pings_user ON pings (guild_id, user_id, at);
   `,
+  `
+  CREATE TABLE channel_locks (
+    guild_id TEXT NOT NULL,
+    channel_id TEXT NOT NULL,
+    lock_token TEXT NOT NULL,
+    previous TEXT NOT NULL,
+    PRIMARY KEY (guild_id, channel_id)
+  );
+  `,
+  `
+  ALTER TABLE web_logs ADD COLUMN channel_id TEXT;
+  ALTER TABLE web_logs ADD COLUMN actor_id TEXT;
+  ALTER TABLE appeals ADD COLUMN handled_at INTEGER;
+  ALTER TABLE applications ADD COLUMN handled_at INTEGER;
+  CREATE INDEX web_logs_guild_actor ON web_logs (guild_id, actor_id, created_at DESC);
+  CREATE INDEX web_logs_guild_channel ON web_logs (guild_id, channel_id, created_at DESC);
+
+  CREATE TABLE staff_actions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id TEXT NOT NULL,
+    actor_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target TEXT NOT NULL DEFAULT '',
+    details TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX staff_actions_guild_date ON staff_actions (guild_id, created_at DESC);
+
+  CREATE TABLE config_templates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    data TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX config_templates_guild ON config_templates (guild_id, created_at DESC);
+
+  CREATE TABLE shop_purchases (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    item_name TEXT NOT NULL,
+    price INTEGER NOT NULL,
+    currency TEXT NOT NULL,
+    role_id TEXT,
+    status TEXT NOT NULL DEFAULT 'completed',
+    refunded_by TEXT,
+    created_at INTEGER NOT NULL,
+    refunded_at INTEGER
+  );
+  CREATE INDEX shop_purchases_user ON shop_purchases (guild_id, user_id, created_at DESC);
+
+  CREATE TABLE community_goals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    target INTEGER NOT NULL,
+    progress INTEGER NOT NULL DEFAULT 0,
+    channel_id TEXT,
+    excluded_channels TEXT NOT NULL DEFAULT '[]',
+    reward_coins INTEGER NOT NULL DEFAULT 0,
+    reward_xp INTEGER NOT NULL DEFAULT 0,
+    starts_at INTEGER NOT NULL,
+    ends_at INTEGER NOT NULL,
+    last_notice INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'active'
+  );
+  CREATE INDEX community_goals_active ON community_goals (guild_id, status, starts_at, ends_at);
+  CREATE TABLE community_goal_members (
+    goal_id INTEGER NOT NULL,
+    user_id TEXT NOT NULL,
+    progress INTEGER NOT NULL DEFAULT 0,
+    last_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (goal_id, user_id)
+  );
+
+  CREATE TABLE seasonal_scores (
+    guild_id TEXT NOT NULL,
+    season_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    xp INTEGER NOT NULL DEFAULT 0,
+    coins INTEGER NOT NULL DEFAULT 0,
+    work INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (guild_id, season_id, user_id)
+  );
+  CREATE INDEX seasonal_scores_rank ON seasonal_scores (guild_id, season_id, xp DESC, coins DESC);
+  CREATE TABLE community_seasons (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    starts_at INTEGER NOT NULL,
+    ends_at INTEGER NOT NULL,
+    reward_coins INTEGER NOT NULL DEFAULT 0,
+    reward_second INTEGER NOT NULL DEFAULT 0,
+    reward_third INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'active'
+  );
+  CREATE INDEX community_seasons_active ON community_seasons (guild_id, status, ends_at);
+
+  CREATE TABLE security_alert_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    actor_id TEXT,
+    details TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX security_alert_events_window ON security_alert_events (guild_id, kind, created_at DESC);
+  CREATE TABLE security_alert_state (
+    guild_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    last_alert_at INTEGER NOT NULL,
+    PRIMARY KEY (guild_id, kind)
+  );
+  `,
 ];

@@ -1,0 +1,32 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<%- include("../partials/moduleHeader", { headerId: "seasons", headerTitle: "Saisons et classements", headerDescription: "Classements séparés des totaux permanents. Les saisons expirent automatiquement et récompensent les trois premiers selon les montants choisis." }) %>
+<% if (saved) { %><div class="notice">Saison créée.</div><% } %>
+<% if (error === "active") { %><div class="notice error-notice">Une saison est déjà active.</div><% } %>
+<% if (error === "values") { %><div class="notice error-notice">Durée (7–90 jours), récompense (0–1 000 000) ou nom invalide.</div><% } %>
+<% if (season) { %>
+  <div class="card">
+    <h2>Saison en cours : <%= season.name %></h2>
+    <p>Fin : <%= new Date(season.endsAt).toLocaleString("fr-FR") %> · Récompenses : 1er <%= season.rewardCoins.toLocaleString("fr-FR") %>, 2e <%= season.rewardSecondCoins.toLocaleString("fr-FR") %>, 3e <%= season.rewardThirdCoins.toLocaleString("fr-FR") %> pièces.</p>
+    <p class="hint">L’XP et les soldes permanents ne sont pas remis à zéro.</p>
+    <% if (!leaderboard.length) { %><p class="muted">Aucune activité enregistrée pour cette saison.</p><% } %>
+    <% leaderboard.forEach((score, index) => { %><p><strong><%= index + 1 %>.</strong> <code><%= score.userId %></code> · <%= score.xp %> XP · <%= score.coins.toLocaleString("fr-FR") %> pièces gagnées · <%= score.work %> travaux</p><% }) %>
+  </div>
+<% } else { %>
+  <form method="post" action="/dashboard/<%= guild.id %>/seasons" class="card">
+    <input type="hidden" name="_csrf" value="<%= csrf %>" />
+    <h2>Lancer une saison</h2>
+    <label for="name">Nom</label><input id="name" name="name" maxlength="60" required />
+    <label for="durationDays">Durée (jours, 7–90)</label><input id="durationDays" name="durationDays" type="number" min="7" max="90" value="30" required />
+    <label for="rewardCoins">Récompense du premier (pièces, 0–1 000 000)</label><input id="rewardCoins" name="rewardCoins" type="number" min="0" max="1000000" value="1000" required />
+    <label for="rewardSecondCoins">Récompense du deuxième (pièces, 0–1 000 000)</label><input id="rewardSecondCoins" name="rewardSecondCoins" type="number" min="0" max="1000000" value="500" required />
+    <label for="rewardThirdCoins">Récompense du troisième (pièces, 0–1 000 000)</label><input id="rewardThirdCoins" name="rewardThirdCoins" type="number" min="0" max="1000000" value="250" required />
+    <button class="btn" type="submit">Démarrer la saison</button>
+  </form>
+<% } %>
+<div class="card">
+  <h2>Saisons récentes</h2>
+  <% if (!history.length) { %><p class="muted">Aucune saison créée.</p><% } %>
+  <% history.forEach((item) => { %><p><strong><%= item.name %></strong> · <%= item.starts %>–<%= item.ends %> · <%= item.status === "completed" ? "terminée" : "en cours" %></p><% }) %>
+</div>
+<%- include("../partials/sidebar-end") %>

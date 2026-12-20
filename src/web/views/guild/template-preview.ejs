@@ -1,0 +1,21 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<%- include("../partials/moduleHeader", { headerId: "templates", headerTitle: "Aperçu du modèle", headerDescription: `Comparaison avant application de « ${template.name} ». Aucun réglage n’a encore été modifié.` }) %>
+<div class="card">
+  <h2>Changements · <%= changes.length %><%= changes.length === 200 ? "+" : "" %></h2>
+  <% if (!changes.length) { %><p>Le modèle correspond déjà à la configuration actuelle.</p><% } %>
+  <% changes.forEach((change) => { %>
+    <details style="border-top:1px solid var(--line);padding:10px 0">
+      <summary><code><%= change.key %></code></summary>
+      <p>Actuel : <code><%= change.before %></code></p>
+      <p>Modèle : <code><%= change.after %></code></p>
+    </details>
+  <% }) %>
+  <form method="post" action="/dashboard/<%= guild.id %>/templates/<%= template.id %>/apply" class="form-actions">
+    <input type="hidden" name="_csrf" value="<%= csrf %>" />
+    <label class="check"><input type="checkbox" name="confirm" required /> J’ai vérifié les changements et confirme l’application.</label>
+    <button class="btn danger" type="submit">Appliquer le modèle</button>
+    <a class="btn" href="/dashboard/<%= guild.id %>/templates">Annuler</a>
+  </form>
+</div>
+<%- include("../partials/sidebar-end") %>

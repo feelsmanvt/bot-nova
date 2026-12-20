@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Collection } from "discord.js";
+import { ChannelType, Collection, PermissionFlagsBits } from "discord.js";
 import type { EscalationStep } from "../src/core/guildConfig";
 import { commands } from "../src/bot/registry";
 import { purgeMatches } from "../src/modules/moderation/commands";
@@ -10,9 +10,40 @@ import { logContent, saveWebLog, countWebLogs, listWebLogs } from "../src/module
 import { t } from "../src/i18n";
 import { checkHierarchy } from "../src/modules/moderation/hierarchy";
 import { activeStrikePoints, createCase, deactivateCase, escalationFor, getCase, listCases } from "../src/modules/moderation/service";
+import { setPermissionBit } from "../src/modules/moderation/channelLock";
+import { channelUpdateMessages } from "../src/modules/logs";
 
 const GUILD = "300000000000000003";
 const DAY = 86_400_000;
+
+test("les modifications de salon sont consignées en texte avec avant, après et auteur", () => {
+  const before = { id: "channel-1", name: "general", topic: null, rateLimitPerUser: 0, type: ChannelType.GuildText };
+  const after = { id: "channel-1", name: "annonces", topic: "Faut parler ici les gens", rateLimitPerUser: 30, type: ChannelType.GuildAnnouncement };
+  assert.deepEqual(channelUpdateMessages(before, after, "user-1"), [
+    'The channel name has changed from "general" to "annonces" in <#channel-1> by <@user-1>',
+    'The channel description has changed from "nothing" to "Faut parler ici les gens" in <#channel-1> by <@user-1>',
+    'The slowmode has changed from "off" to "30 seconds" in <#channel-1> by <@user-1>',
+    'The channel type has changed from "Text channel" to "Announcement channel" in <#channel-1> by <@user-1>',
+  ]);
+  assert.deepEqual(channelUpdateMessages(before, before, null), []);
+});
+
+test("lock et unlock ne modifient que le bit d’envoi de messages", () => {
+  const current = {
+    allow: PermissionFlagsBits.ViewChannel | PermissionFlagsBits.SendMessages,
+    deny: PermissionFlagsBits.AttachFiles,
+  };
+  const locked = setPermissionBit(current, PermissionFlagsBits.SendMessages, "deny");
+  assert.equal(locked.allow & PermissionFlagsBits.SendMessages, 0n);
+  assert.notEqual(locked.deny & PermissionFlagsBits.SendMessages, 0n);
+  assert.notEqual(locked.allow & PermissionFlagsBits.ViewChannel, 0n);
+  assert.notEqual(locked.deny & PermissionFlagsBits.AttachFiles, 0n);
+  assert.deepEqual(setPermissionBit(locked, PermissionFlagsBits.SendMessages, "allow"), current);
+  assert.deepEqual(setPermissionBit(locked, PermissionFlagsBits.SendMessages, "neutral"), {
+    allow: PermissionFlagsBits.ViewChannel,
+    deny: PermissionFlagsBits.AttachFiles,
+  });
+});
 
 test("les numeros de dossier s'incrementent par serveur", () => {
   const a = createCase({ guildId: GUILD, type: "warn", userId: "u1", moderatorId: "m1", reason: "spam", points: 1 });
@@ -110,6 +141,14 @@ test("carte de log generique : avec membre, sans membre, blocs avant/apres", () 
   assert.match(withUser, /\*\*Avant\*\*\\n```\\nsalut\\n```/);
   assert.match(withUser, /salut ʼʼʼhackʼʼʼ/);
   assert.match(withUser, /-# 🆔 `9`/);
+  const longChange = "texte".repeat(150);
+  assert.match(JSON.stringify(logCard({
+    title: "Serveur",
+    color: 1,
+    headline: "Salon modifié",
+    blocks: [{ label: "Description", text: longChange, max: 2200 }],
+    footer: [],
+  }).toJSON()), new RegExp(longChange));
   const noTarget = logCard({ title: "Serveur", thumbnailUrl: null, color: 1, headline: "🧹 purge", footer: [] }).toJSON();
   assert.equal(noTarget.components[0].type, 10, "sans vignette : simple texte en en-tete");
   assert.match(JSON.stringify(noTarget), /## Serveur/);
@@ -129,6 +168,18 @@ test("historique du panel : extrait le texte des cartes et filtre les entrees pa
     category: "moderation",
     content,
     createdAt: 1234,
+  });
+
+  test("historique des logs : filtre par membre, salon et période", () => {
+    const memberId = "638039731300728887";
+    const channelId = "638039731300728888";
+    const now = Date.now();
+    saveWebLog(GUILD, "server", `Channel <#${channelId}> changed by <@${memberId}>`, now);
+    const date = new Date(now).toISOString().slice(0, 10);
+    const filters = { from: date, to: date, member: memberId, channel: channelId };
+    assert.equal(countWebLogs(GUILD, "server", "", filters), 1);
+    assert.match(listWebLogs(GUILD, 5, 0, "server", "", filters)[0].content, /changed by/);
+    assert.equal(countWebLogs(GUILD, "server", "", { ...filters, member: "638039731300728889" }), 0);
   });
   assert.deepEqual(listWebLogs("history-guild", 10, 0, "members"), []);
   saveWebLog("history-guild", "server", "Salon #annonces créé", 1235);

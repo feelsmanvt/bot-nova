@@ -5,6 +5,7 @@ import { ChannelType, type Client, type Guild } from "discord.js";
 import cookieSession from "cookie-session";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { config } from "../config";
+import { db } from "../db";
 import { formatDuration } from "../core/duration";
 import { getGuildConfig, LOG_CATEGORIES, updateGuildConfig } from "../core/guildConfig";
 import { logger } from "../core/logger";
@@ -16,15 +17,17 @@ import { runAutoSetup, SETUP_MODULES } from "./autoSetup";
 import { commandDocSections } from "./commandDocs";
 import { activitySince, relativeTime } from "../core/activity";
 import { listCases } from "../modules/moderation/service";
-import { countWebLogs, listWebLogs } from "../modules/logs/history";
+import { countWebLogs, listWebLogs, type WebLogFilters } from "../modules/logs/history";
 import { checkAltAtVerification } from "../modules/verification/altGuard";
 import { ABOUT_ME_MAX, ACTIVITY_TYPES, canEditStatus, getAboutMe, setAboutMe, currentStatus, getStatusSettings, parseStatusForm, saveStatusSettings, STATUS_LIMITS } from "../core/botStatus";
 import { authorizeUrl, canManageGuild, exchangeCode, hasModerationPermission, hasShopManagementPermission, inviteUrl, randomToken, requireLogin, verifyCsrf } from "./auth";
 import { conditionValue, parseAntinuke, parseAntiraid, parseAutomod, parseLogs, parseModeration, parseModules, parseVerification } from "./forms";
 import { getRaidState } from "../modules/antiraid/lockdown";
-import { deleteBackup, getBackup, listBackups, saveBackup } from "../modules/backups/snapshot";
+import { compareSnapshots, createSnapshot, deleteBackup, getBackup, listBackups, saveBackup } from "../modules/backups/snapshot";
 import { grantVerification } from "../modules/verification";
 import { readVerifyToken } from "../modules/verification/token";
+import { backupTotpSecret, configureBackupTotp, consumeBackupTotp } from "./backupTotp";
+import { channelUpdateMessages } from "../modules/logs";
 
 const MODULE_INFO: Record<string, { name: string; description: string }> = {
   moderation: { name: "Modération", description: "Sanctions, strikes et escalade automatique, purge, casier." },
@@ -46,7 +49,28 @@ export function moduleName(id: string): string {
 
 export function moduleHref(guildId: string, id: string): string {
   if (id === "analytics") return `/dashboard/${guildId}/analytics`;
+  if (id === "securityalerts") return `/dashboard/${guildId}/security-alerts`;
+  if (id === "communitygoals") return `/dashboard/${guildId}/community-goals`;
   return CUSTOM_PAGES.has(id) ? `/dashboard/${guildId}/${id}` : `/dashboard/${guildId}/m/${id}`;
+}
+
+const ANIMATOR_MODULE_IDS = new Set([
+  "economy",
+  "games",
+  "giveaways",
+  "quests",
+  "polls",
+  "trivia",
+  "customcommands",
+  "autoreact",
+  "scheduled",
+  "analytics",
+]);
+
+export function animatorCanAccessPath(routePath: string): boolean {
+  if (routePath === "/analytics") return true;
+  const moduleId = /^\/m\/([^/]+)$/.exec(routePath)?.[1];
+  return moduleId !== undefined && ANIMATOR_MODULE_IDS.has(moduleId);
 }
 
 
@@ -105,7 +129,7 @@ interface NavItem {
 }
 
 /** Menu lateral : groupes de modules + pages transverses. */
-export function navGroups(guildId: string, canManageShop = false): { title: string; items: NavItem[] }[] {
+export function navGroups(guildId: string, canManageShop = false, canManageAnimator = false, canViewStaff = false, canManageGuild = false): { title: string; items: NavItem[] }[] {
   const enabled = getGuildConfig(guildId).modules;
   const groups = MODULE_GROUPS.map((grp) => ({
     title: grp.title,
@@ -117,10 +141,15 @@ export function navGroups(guildId: string, canManageShop = false): { title: stri
   if (canManageShop && economyGroup) {
     economyGroup.items.push({ id: "economy-shop", name: "Boutique", href: `/dashboard/${guildId}/economy/shop`, icon: "i-gift", disabled: false, toggle: false });
   }
+  if (canManageAnimator && economyGroup) {
+    economyGroup.items.push({ id: "economy-animators", name: "Rôle Animateur", href: `/dashboard/${guildId}/economy/animators`, icon: "i-tag", disabled: false, toggle: false });
+  }
   groups.push({
     title: "Bot",
     items: [
       { id: "logs", name: moduleName("logs"), href: `/dashboard/${guildId}/logs/history`, icon: MODULE_ICONS.logs, disabled: enabled.logs === false, toggle: true },
+      ...(canViewStaff ? [{ id: "staff", name: "Actions du staff", href: `/dashboard/${guildId}/staff`, icon: "i-users", disabled: false, toggle: false }] : []),
+      ...(canManageGuild ? [{ id: "templates", name: "Modèles de configuration", href: `/dashboard/${guildId}/templates`, icon: "i-save", disabled: false, toggle: false }] : []),
       { id: "appeals-list", name: "Appels reçus", href: `/dashboard/${guildId}/appeals`, icon: "i-inbox", disabled: enabled.appeals === false, toggle: false },
       { id: "messages", name: "Textes du bot", href: `/dashboard/${guildId}/messages`, icon: "i-pen", disabled: false, toggle: false },
       { id: "embeds", name: "Embeds", href: `/dashboard/${guildId}/embeds`, icon: "i-palette", disabled: false, toggle: false },
@@ -308,6 +337,8 @@ export function createApp(client: Client): express.Express {
         aboutMax: ABOUT_ME_MAX,
         saved: req.query.saved === "1",
         error: typeof req.query.erreur === "string" ? req.query.erreur : null,
+        backupTotp: config.ownerIds.includes(req.session!.user!.id) ? backupTotpSecret() : null,
+        canConfigureBackupTotp: config.ownerIds.includes(req.session!.user!.id),
       });
     } catch (err) {
       next(err);
@@ -325,6 +356,13 @@ export function createApp(client: Client): express.Express {
       next(err);
     }
   });
+  app.post("/statut/backup-totp", requireLogin, requireBotOwner, (req, res) => {
+    if (!config.ownerIds.includes(req.session!.user!.id)) {
+      return res.status(403).render("error", { title: "Accès refusé", message: "Seuls les propriétaires du bot peuvent configurer la validation des suppressions de sauvegarde." });
+    }
+    configureBackupTotp();
+    res.redirect("/statut?saved=1");
+  });
 
   const guildRouter = express.Router({ mergeParams: true });
   guildRouter.use(async (req: Request<{ guildId: string }>, res: Response, next: NextFunction) => {
@@ -334,23 +372,60 @@ export function createApp(client: Client): express.Express {
       if (!guild) return res.status(404).render("error", { title: "Serveur introuvable", message: `${botName()} n'est pas sur ce serveur.` });
       const userId = req.session!.user!.id;
       const canManage = await canManageGuild(client, userId, guild.id);
-      const member = canManage ? null : await guild.members.fetch(userId).catch(() => null);
+      const member = canManage && config.ownerIds.includes(userId) ? null : await guild.members.fetch(userId).catch(() => null);
       const moderationAccess = !!member && hasModerationPermission(member.permissions);
       const shopRoles = shopManagerRoles(guild.id);
-      const canManageShop = canManage || (!!member && (hasShopManagementPermission(member.permissions) || shopRoles.some((id) => member.roles.cache.has(id))));
-      const canViewLogs = req.path === "/logs/history" && (canManage || moderationAccess);
-      if (!canManage && !canViewLogs && !canManageShop) {
+      const isAnimator = !!member && shopRoles.some((id) => member.roles.cache.has(id));
+      const isCoOwner = !!member && member.roles.cache.some((role) => role.name.normalize("NFD").toLowerCase().replace(/[^a-z]/g, "").includes("coowner"));
+      const canManageShop = canManage || (!!member && hasShopManagementPermission(member.permissions)) || isAnimator;
+      const canManageAnimator = canManage || isAnimator;
+      const canViewLogs = req.path.startsWith("/logs/history") && (canManage || moderationAccess);
+      const canViewStaff = req.path === "/staff" && (canManage || moderationAccess);
+      const canAccessServiceStatus = req.path === "/service-status" && canManage;
+      const canManageRefunds = canManage || moderationAccess;
+      const canAccessRefunds = req.path === "/economy/refunds" && canManageRefunds;
+      const canAccessShop = req.path === "/economy/shop" && canManageShop;
+      const canAccessAnimatorSettings = req.path === "/economy/animators" && canManageAnimator;
+      const canAccessAnimatorModule = isAnimator && animatorCanAccessPath(req.path);
+      const canManageBackups = config.ownerIds.includes(userId) || isCoOwner;
+      const canAccessBackups = req.path.startsWith("/backups") && canManageBackups;
+      if (!canManage && !canViewLogs && !canViewStaff && !canAccessServiceStatus && !canAccessRefunds && !canAccessShop && !canAccessAnimatorSettings && !canAccessAnimatorModule && !canAccessBackups) {
+        if (req.path === "/" && canManageShop) return res.redirect(`/dashboard/${guild.id}/economy/shop`);
         return res.status(403).render("error", { title: "Accès refusé", message: `Il faut la permission « Gérer le serveur » pour configurer ${botName()} ici.` });
       }
       res.locals.guild = { id: guild.id, name: guild.name, iconUrl: guild.iconURL({ size: 128 }) };
       res.locals.canManageGuild = canManage;
+      res.locals.canModerateGuild = moderationAccess;
       res.locals.canManageShop = canManageShop;
+      res.locals.canManageAnimator = canManageAnimator;
+      res.locals.canDeleteBackup = canManageBackups;
       res.locals.config = getGuildConfig(guild.id);
       res.locals.saved = req.query.saved === "1";
-      const groups = navGroups(guild.id, canManageShop);
+      const groups = navGroups(guild.id, canManageShop, canManageAnimator, canManage || moderationAccess, canManage);
+      const botGroup = groups.find((group) => group.title === "Bot");
+      if (botGroup && (canManage || moderationAccess)) {
+        botGroup.items.push({ id: "economy-refunds", name: "Remboursements boutique", href: `/dashboard/${guild.id}/economy/refunds`, icon: "i-gift", disabled: false, toggle: false });
+      }
+      if (botGroup && canManage) {
+        botGroup.items.push({ id: "service-status", name: "État des services", href: `/dashboard/${guild.id}/service-status`, icon: "i-activity", disabled: false, toggle: false });
+        botGroup.items.push({ id: "seasons", name: "Saisons et classements", href: `/dashboard/${guild.id}/seasons`, icon: "i-chart", disabled: false, toggle: false });
+      }
       res.locals.navGroups = canManage
         ? groups
-        : groups.map((group) => ({ ...group, items: group.items.filter((item) => item.id === "logs" || item.id === "economy-shop") })).filter((group) => group.items.length > 0);
+        : groups.map((group) => ({
+            ...group,
+            items: group.items.filter((item) =>
+              item.id === "logs"
+              || (canManage || moderationAccess) && item.id === "staff"
+              || (canManage || moderationAccess) && item.id === "economy-refunds"
+              || (canManage && item.id === "templates")
+              || (canManage && item.id === "service-status")
+              || (canManage && item.id === "seasons")
+              || (canManageBackups && item.id === "backups")
+              || (canManageShop && item.id === "economy-shop")
+              || (canManageAnimator && (item.id === "economy-animators" || ANIMATOR_MODULE_IDS.has(item.id))),
+            ),
+          })).filter((group) => group.items.length > 0);
       res.locals.setupModules = [...SETUP_MODULES];
       // Couleurs des roles pour les pastilles du selecteur (picker.js).
       res.locals.roleColors = Object.fromEntries(guild.roles.cache.map((r) => [r.id, r.color]));
@@ -360,6 +435,17 @@ export function createApp(client: Client): express.Express {
         return { id: live.id, name: live.name, iconUrl: live.iconURL({ size: 64 }), shopOnly: sg.shopOnly };
       });
       res.locals.discordGuild = guild;
+      if (req.method === "POST" && !req.path.endsWith("/preview") && !req.path.startsWith("/backups/")) {
+        res.once("finish", () => {
+          if (res.statusCode < 200 || res.statusCode >= 400) return;
+          try {
+            db().prepare("INSERT INTO staff_actions (guild_id, actor_id, action, target, details, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+              .run(guild.id, userId, `panel:${req.path}`, "", "Configuration or staff action from dashboard", Date.now());
+          } catch (error) {
+            logger.error(`Impossible d'enregistrer l'action du panel pour ${guild.id}:`, error);
+          }
+        });
+      }
       next();
     } catch (err) {
       next(err);
@@ -464,13 +550,19 @@ export function createApp(client: Client): express.Express {
     const guild = g(req, res);
     const category = LOG_CATEGORIES.find((item) => item === req.query.category);
     const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 100) : "";
+    const filters: WebLogFilters = {
+      from: typeof req.query.from === "string" ? req.query.from : "",
+      to: typeof req.query.to === "string" ? req.query.to : "",
+      member: typeof req.query.member === "string" ? req.query.member : "",
+      channel: typeof req.query.channel === "string" ? req.query.channel : "",
+    };
     const requestedPage = Number(req.query.page);
     const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
     const pageSize = 50;
-    const total = countWebLogs(guild.id, category, search);
+    const total = countWebLogs(guild.id, category, search, filters);
     const pages = Math.max(1, Math.ceil(total / pageSize));
     const currentPage = Math.min(page, pages);
-    const entries = listWebLogs(guild.id, pageSize, (currentPage - 1) * pageSize, category, search).map((entry) => ({
+    const entries = listWebLogs(guild.id, pageSize, (currentPage - 1) * pageSize, category, search, filters).map((entry) => ({
       ...entry,
       date: new Date(entry.createdAt).toLocaleString("fr-FR"),
     }));
@@ -481,16 +573,56 @@ export function createApp(client: Client): express.Express {
       categories: LOG_CATEGORIES,
       category,
       search,
+      filters,
       page: currentPage,
       pages,
       total,
     });
+  });
+  guildRouter.get("/logs/history.csv", (req, res) => {
+    const guild = g(req, res);
+    const category = LOG_CATEGORIES.find((item) => item === req.query.category);
+    const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 100) : "";
+    const filters: WebLogFilters = {
+      from: typeof req.query.from === "string" ? req.query.from : "",
+      to: typeof req.query.to === "string" ? req.query.to : "",
+      member: typeof req.query.member === "string" ? req.query.member : "",
+      channel: typeof req.query.channel === "string" ? req.query.channel : "",
+    };
+    const entries = listWebLogs(guild.id, 10_000, 0, category, search, filters);
+    const quote = (value: string) => `"${value.replace(/"/g, '""')}"`;
+    const csv = [
+      ["id", "date", "category", "content"].map(quote).join(","),
+      ...entries.map((entry) => [String(entry.id), new Date(entry.createdAt).toISOString(), entry.category, entry.content].map(quote).join(",")),
+    ].join("\r\n");
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="nova-logs-${guild.id}.csv"`);
+    res.send(`\uFEFF${csv}`);
   });
   guildRouter.post("/logs", (req, res) => {
     const guild = g(req, res);
     const valid = new Set(guild.channels.cache.map((c) => c.id));
     updateGuildConfig(guild.id, { logs: parseLogs(req.body, valid) });
     res.redirect(`/dashboard/${guild.id}/logs?saved=1`);
+  });
+  guildRouter.post("/logs/preview", (req, res) => {
+    const guild = g(req, res);
+    const valid = new Set(guild.channels.cache.map((c) => c.id));
+    const logs = parseLogs(req.body, valid);
+    const preview = channelUpdateMessages(
+      { id: "123456789012345678", name: "general", topic: "Ancienne description", rateLimitPerUser: 0, type: ChannelType.GuildText },
+      { id: "123456789012345678", name: "general", topic: "Nouvelle description", rateLimitPerUser: 0, type: ChannelType.GuildText },
+      req.session!.user!.id,
+      { events: logs.announcementEvents, locale: logs.announcementLocale, template: logs.announcementTemplate },
+    );
+    res.render("guild/logs", {
+      title: "Logs",
+      active: "logs",
+      channels: textChannels(guild),
+      categories: LOG_CATEGORIES,
+      config: { ...getGuildConfig(guild.id), logs },
+      preview,
+    });
   });
 
   // ---- AutoMod ----
@@ -539,18 +671,49 @@ export function createApp(client: Client): express.Express {
 
   // ---- Sauvegardes ----
   guildRouter.get("/backups", (req, res) => {
-    res.render("guild/backups", { title: "Sauvegardes", active: "backups", backups: listBackups(g(req, res).id), created: String(req.query.created ?? "") });
+    res.render("guild/backups", {
+      title: "Sauvegardes",
+      active: "backups",
+      backups: listBackups(g(req, res).id),
+      created: String(req.query.created ?? ""),
+      saved: req.query.saved === "1",
+      error: req.query.error === "totp" ? "Code TOTP invalide ou déjà utilisé." : null,
+    });
   });
   guildRouter.post("/backups", (req, res) => {
     const guild = g(req, res);
     const info = saveBackup(guild, req.session!.user!.id);
     res.redirect(`/dashboard/${guild.id}/backups?created=${info.code}`);
   });
-  guildRouter.post("/backups/:code/delete", (req, res) => {
+  guildRouter.get("/backups/:code/preview", (req, res) => {
     const guild = g(req, res);
     const backup = getBackup(String(req.params.code));
-    if (backup && backup.info.guildId === guild.id) deleteBackup(backup.info.code);
-    res.redirect(`/dashboard/${guild.id}/backups?saved=1`);
+    if (!backup || backup.info.guildId !== guild.id) return res.status(404).render("error", { title: "Sauvegarde introuvable", message: "Cette sauvegarde n'existe pas sur ce serveur." });
+    res.render("guild/backup-preview", {
+      title: "Aperçu de restauration",
+      active: "backups",
+      backup: backup.info,
+      diff: compareSnapshots(backup.snapshot, createSnapshot(guild)),
+    });
+  });
+  guildRouter.post("/backups/:code/delete", async (req, res, next) => {
+    try {
+      const guild = g(req, res);
+      const backup = getBackup(String(req.params.code));
+      if (!backup || backup.info.guildId !== guild.id) return res.status(404).render("error", { title: "Sauvegarde introuvable", message: "Cette sauvegarde n'existe pas sur ce serveur." });
+      const userId = req.session!.user!.id;
+      const member = config.ownerIds.includes(userId) ? null : await guild.members.fetch(userId).catch(() => null);
+      const coOwner = !!member?.roles.cache.some((role) => role.name.normalize("NFD").toLowerCase().replace(/[^a-z]/g, "").includes("coowner"));
+      if (!config.ownerIds.includes(userId) && !coOwner) return res.status(403).render("error", { title: "Accès refusé", message: "Seuls les propriétaires du bot et le rôle Co-Owner peuvent supprimer une sauvegarde." });
+      if (!backupTotpSecret()) return res.status(503).render("error", { title: "Validation indisponible", message: "La validation à deux facteurs des sauvegardes n'est pas configurée par un propriétaire du bot." });
+      if (!consumeBackupTotp(String(req.body.totp ?? "").trim())) return res.redirect(`/dashboard/${guild.id}/backups?error=totp`);
+      deleteBackup(backup.info.code);
+      db().prepare("INSERT INTO staff_actions (guild_id, actor_id, action, target, details, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(guild.id, userId, "backup.delete", backup.info.code, "Deleted server backup", Date.now());
+      res.redirect(`/dashboard/${guild.id}/backups?saved=1`);
+    } catch (err) {
+      next(err);
+    }
   });
 
   // Phases 3 a 6 : pages generees depuis les schemas des modules, analytique, appels, messages, white-label.

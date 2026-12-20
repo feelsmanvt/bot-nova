@@ -4,6 +4,8 @@ export const MODULE_ICONS: Record<string, string> = {
   logs: "i-scroll",
   automod: "i-bot",
   antiraid: "i-shield-alert",
+  securityalerts: "i-shield-alert",
+  communitygoals: "i-gift",
   antinuke: "i-shield",
   verification: "i-check-badge",
   backups: "i-save",
@@ -31,4 +33,4 @@ export const MODULE_ICONS: Record<string, string> = {
 export const moduleIcon = (id: string): string => MODULE_ICONS[id] ?? "i-grid";
 
 /** Modules dont la page est ecrite a la main (les autres sont generees depuis leur schema). */
-export const CUSTOM_PAGES = new Set(["moderation", "logs", "automod", "antiraid", "antinuke", "verification", "backups"]);
+export const CUSTOM_PAGES = new Set(["moderation", "logs", "automod", "antiraid", "antinuke", "securityalerts", "communitygoals", "verification", "backups"]);

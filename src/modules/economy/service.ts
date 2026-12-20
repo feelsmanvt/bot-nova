@@ -1,5 +1,6 @@
 import { db } from "../../db";
 import { activeBuff, applyBuff } from "./catalog";
+import { recordSeasonScore } from "./seasons";
 
 export interface Wallet {
   balance: number;
@@ -77,6 +78,7 @@ export function addBalance(guildId: string, userId: string, amount: number): num
 export function rewardBalance(guildId: string, userId: string, amount: number, now = Date.now(), ...buffTypes: string[]): number {
   const buffed = applyBuff(Math.max(0, Math.trunc(amount)), activeBuff(getWallet(guildId, userId), now), "all_gains", ...buffTypes);
   addBalance(guildId, userId, buffed);
+  recordSeasonScore(guildId, userId, { coins: buffed }, now);
   return buffed;
 }
 
@@ -164,6 +166,7 @@ export function setWork(guildId: string, userId: string, at: number): void {
 export function recordWork(guildId: string, userId: string, at: number, earned: number): void {
   ensure(guildId, userId);
   db().prepare("UPDATE economy SET last_work = ?, work_count = work_count + 1, work_earned = work_earned + ? WHERE guild_id = ? AND user_id = ?").run(at, Math.max(0, Math.trunc(earned)), guildId, userId);
+  recordSeasonScore(guildId, userId, { work: 1 }, at);
 }
 
 export function setWeekly(guildId: string, userId: string, at: number): void {

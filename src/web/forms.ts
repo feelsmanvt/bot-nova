@@ -68,7 +68,19 @@ export function parseLogs(body: Body, validChannelIds: Set<string>): GuildConfig
   const ignoredChannels = asArray(body.ignoredChannels)
     .map(String)
     .filter((id) => SNOWFLAKE.test(id) && validChannelIds.has(id));
-  return { channels, ignoredChannels: [...new Set(ignoredChannels)], ignoredChannelsMode: filterMode(body.ignoredChannelsMode) };
+  const announcementEvents = asArray(body.announcementEvents)
+    .map(String)
+    .filter((key) => ["name", "description", "slowmode", "type", "category", "visibility", "permissions", "voiceLimit", "nsfw", "threadSettings"].includes(key));
+  const rawLocale = String(body.announcementLocale ?? "");
+  const announcementLocale = rawLocale === "fr" || rawLocale === "es" ? rawLocale : "en";
+  return {
+    channels,
+    ignoredChannels: [...new Set(ignoredChannels)],
+    ignoredChannelsMode: filterMode(body.ignoredChannelsMode),
+    announcementEvents: [...new Set(announcementEvents)],
+    announcementLocale,
+    announcementTemplate: String(body.announcementTemplate ?? "").trim().slice(0, 500),
+  };
 }
 
 // ---------------------------------------------------------------------------

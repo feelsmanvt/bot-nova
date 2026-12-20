@@ -21,6 +21,7 @@ import { emojiCommand } from "./emojiCommand";
 import { stickerCommands } from "./stickerCommand";
 import { soundboardCommand } from "./soundboardCommand";
 import { historyCommands, historyComponents, historyEvents } from "./historyCommands";
+import { serverInfoButtons, serverInfoCommand } from "./serverInfoCommand";
 export { cleanNickname } from "./utilityCommands";
 
 const ping: Command = {
@@ -111,9 +112,9 @@ const dashboard: Command = {
 export const coreModule: BotModule = {
   id: "core",
   toggleable: false,
-  commands: [ping, aide, tutoriel, langue, dashboard, ...utilityCommands, ...historyCommands, ...roleCommands, emojiCommand, ...stickerCommands, soundboardCommand, embedCommand, newsCommand],
+  commands: [ping, aide, tutoriel, langue, dashboard, serverInfoCommand, ...utilityCommands, ...historyCommands, ...roleCommands, emojiCommand, ...stickerCommands, soundboardCommand, embedCommand, newsCommand],
   setup: setupRoleTimers,
-  components: [embedModal, newsButtons, prefixModalButton, aideComponents, ...historyComponents],
+  components: [embedModal, newsButtons, serverInfoButtons, prefixModalButton, aideComponents, ...historyComponents],
   events: [
     ...historyEvents,
     defineEvent({

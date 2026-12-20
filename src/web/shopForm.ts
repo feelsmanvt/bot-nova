@@ -39,6 +39,10 @@ function parseItem(value: unknown, editableRoleIds: ReadonlySet<string>): ShopIt
   const roleId = String(row.roleId ?? "").trim() || null;
   const durationRaw = String(row.duration ?? "").trim();
   const durationMs = durationRaw === "0" ? 0 : durationRaw ? parseDuration(durationRaw) : null;
+  const availableFromRaw = String(row.availableFrom ?? "").trim();
+  const availableUntilRaw = String(row.availableUntil ?? "").trim();
+  const availableFrom = availableFromRaw ? Date.parse(availableFromRaw) : null;
+  const availableUntil = availableUntilRaw ? Date.parse(availableUntilRaw) : null;
 
   if (!/^[a-z0-9_-]{1,40}$/i.test(id)) return "Chaque article doit avoir un identifiant de 1 à 40 caractères (lettres, chiffres, _ ou -).";
   if (!name || name.length > 80) return "Le nom d’un article doit contenir entre 1 et 80 caractères.";
@@ -50,6 +54,8 @@ function parseItem(value: unknown, editableRoleIds: ReadonlySet<string>): ShopIt
   if ((kindRaw === "role" || kindRaw === "vip") && !roleId) return `Choisis un rôle pour l’article « ${name} ».`;
   if (kindRaw === "shield" && roleId) return `Retire le rôle de « ${name} » : un bouclier n’attribue pas de rôle.`;
   if (durationRaw && (durationMs === null || !Number.isSafeInteger(durationMs) || durationMs > 10 * 365 * 24 * 60 * 60 * 1000)) return `La durée de « ${name} » doit être une durée valide de 10 ans maximum.`;
+  if ((availableFromRaw && !Number.isFinite(availableFrom)) || (availableUntilRaw && !Number.isFinite(availableUntil))) return `La période de disponibilité de « ${name} » est invalide.`;
+  if (availableFrom !== null && availableUntil !== null && availableFrom >= availableUntil) return `La fin de disponibilité de « ${name} » doit être postérieure au début.`;
 
   return {
     id,
@@ -60,6 +66,8 @@ function parseItem(value: unknown, editableRoleIds: ReadonlySet<string>): ShopIt
     stock,
     kind: kindRaw,
     ...(durationMs === null ? {} : { durationMs }),
+    ...(availableFrom === null ? {} : { availableFrom }),
+    ...(availableUntil === null ? {} : { availableUntil }),
   };
 }
 

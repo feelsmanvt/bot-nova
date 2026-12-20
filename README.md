@@ -48,8 +48,8 @@ Ajouter un module : créer `src/modules/<id>/index.ts` qui exporte un `BotModule
 ## Avancement (roadmap du cahier des charges)
 
 - [x] **Phase 1 — Socle** : handlers, SQLite, config par serveur, tâches planifiées persistantes, i18n FR/EN/ES, dashboard OAuth2, tunnel dédié, lancement auto.
-- [x] **Modération** : `/ban` `/tempban` `/unban` `/kick` `/mute` `/tempmute` `/unmute` `/warn` `/purge` (filtres membre / bots / liens / embeds / fichiers) `/casier` `/pardon`, strikes avec escalade automatique configurable.
-- [x] **Logs** : messages, membres, vocal, modération et serveur, un salon par catégorie, salons ignorés.
+- [x] **Modération** : `/ban` `/tempban` `/unban` `/kick` `/mute` `/tempmute` `/unmute` `/warn` `/purge` (filtres membre / bots / liens / embeds / fichiers) `/lock [durée]` `/unlock` (restauration des permissions, déverrouillage temporisé) `/casier` `/pardon`, strikes avec escalade automatique configurable.
+- [x] **Logs** : messages, membres, vocal, modération et serveur, un salon par catégorie, salons ignorés. Les changements de nom, description, mode lent et type de salon sont annoncés en texte brut dans le salon concerné et consignés dans les logs en carte avec valeurs avant/après et auteur quand le journal d'audit le permet.
 - [x] **Phase 2 — Sécurité** : AutoMod (spam, mentions, invitations, liens, mots interdits, majuscules + moteur de règles ET/OU), anti-raid (lockdown / quarantaine, `/lockdown`), anti-nuke (journal d'audit), vérification (bouton, captcha image local, page web + Cloudflare Turnstile), sauvegardes et templates (`/backup`).
 - [x] Logs de sanctions en carte : PP du membre sanctionné, durée, raison, statut du MP, dossier et modérateur.
 - [x] **Phase 3 — Rôles & onboarding** : panneaux de rôles (boutons, menu, réactions), autorôles, rôles persistants, bienvenue/départ avec carte image, suggestions, suivi des invitations, tickets (formulaires, claim, priorités, transcripts web, note de satisfaction).
@@ -59,5 +59,16 @@ Ajouter un module : créer `src/modules/<id>/index.ts` qui exporte un `BotModule
 
 ### Ajouter un réglage à un module
 Chaque module déclare `settings` (schéma de champs) dans `src/modules/<id>/index.ts` ; la page `/dashboard/{serveur}/m/<id>` est générée et validée automatiquement (`src/web/schema.ts`).
+
+### Fonctionnalités complémentaires du dashboard
+
+- **Logs** : recherche par catégorie, texte, période, membre et salon, export CSV (10 000 lignes maximum), réglage des annonces et aperçu. L’historique n’est pas purgé automatiquement.
+- **Sauvegardes** : création manuelle, aperçu des différences avant restauration. La suppression depuis le panel exige un code TOTP à usage unique et un compte propriétaire du bot ou le rôle Co-Owner reconnu par le serveur; aucune sauvegarde périodique automatique n’est activée.
+- **Sécurité et staff** : alertes configurables en mode observation (sans sanction automatique) et tableau filtrable des sanctions, décisions et actions du panel.
+- **Engagement** : objectifs collectifs temporisés avec salons exclus et récompenses; saisons séparées des totaux permanents, avec durée et prix configurables pour les trois premières places.
+- **Économie** : dates de disponibilité de la boutique, historique des achats via `/achats` et remboursements réservés au staff. Un remboursement crédite le prix payé, sans retirer automatiquement l’objet ou le rôle associé.
+- **Configuration** : modèles enregistrables, comparables et applicables après confirmation, avec possibilité de revenir au modèle précédent; page d’état des services sans exposition de secrets.
+
+Pour initialiser la validation TOTP, un propriétaire du bot ouvre **Statut du bot**, initialise la clé, puis ajoute la clé affichée à son application d’authentification (Google Authenticator, Aegis, 1Password ou équivalent) comme entrée TOTP à six chiffres et période de 30 secondes. Garder cette clé privée. La suppression des sauvegardes demande le code courant; chaque code ne peut être utilisé qu’une seule fois.
 
 L'audio (Lavalink) est volontairement hors périmètre.

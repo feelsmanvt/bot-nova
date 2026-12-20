@@ -26,7 +26,7 @@ export interface CardInput {
   /** Texte affiche dans le bloc encadre (raison, contenu du message...). */
   block?: string | null;
   /** Blocs encadres supplementaires avec un titre (ex : Avant / Apres). */
-  blocks?: { label: string; text: string }[];
+  blocks?: { label: string; text: string; max?: number }[];
   /** Lignes libres (markdown) apres les blocs. */
   lines?: string[];
   /** Petites lignes de bas de carte (statut du MP, dossier, moderateur...). */
@@ -70,7 +70,7 @@ export function logCard(input: CardInput): ContainerBuilder {
   }
   const body = [input.headline];
   if (input.block !== undefined && input.block !== null) body.push(codeBlock(input.block));
-  for (const b of input.blocks ?? []) body.push(`**${b.label}**\n${codeBlock(b.text, 700)}`);
+  for (const b of input.blocks ?? []) body.push(`**${b.label}**\n${codeBlock(b.text, b.max ?? 700)}`);
   body.push(...(input.lines ?? []));
   container
     .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))

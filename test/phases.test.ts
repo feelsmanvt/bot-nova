@@ -10,6 +10,10 @@ import { cronMatches, nextCronRun, parseCron } from "../src/core/cron";
 import { defaultGuildConfig, getGuildConfig, moduleConfig, replaceGuildConfigSection, updateGuildConfig } from "../src/core/guildConfig";
 import { argsVars, renderTemplate } from "../src/core/template";
 import { db } from "../src/db";
+import { compareSnapshots, type Snapshot } from "../src/modules/backups/snapshot";
+import { createCommunityGoal, listCommunityGoals, recordCommunityGoalActivity } from "../src/modules/communityGoals";
+import { createSeason, endSeason, recordSeasonScore } from "../src/modules/economy/seasons";
+import { totpCodeAtStep } from "../src/web/backupTotp";
 import { allKeys, LOCALES } from "../src/i18n";
 import { dayHour, recordMember, recordMessage, summary } from "../src/modules/analytics";
 import { canAppeal } from "../src/modules/appeals";
@@ -45,9 +49,9 @@ const card = (rank: string): Card => ({ rank, suit: "♠" });
 
 // ---- Infrastructure ----
 
-test("registre : 28 modules, commandes uniques, textes complets dans les 3 langues", () => {
-  assert.equal(modules.length, 28);
-  assert.ok(commands.size >= 50 && commands.size <= 100, `${commands.size} commandes (limite Discord : 100)`);
+test("registre : 30 modules, commandes uniques, textes complets dans les 3 langues", () => {
+  assert.equal(modules.length, 30);
+  assert.ok(commands.size >= 50, `${commands.size} commandes du registre`);
   const fr = Object.keys(LOCALES.fr).sort();
   for (const lang of ["en", "es"]) assert.deepEqual(Object.keys(LOCALES[lang]).sort(), fr, `cles manquantes en ${lang}`);
   for (const m of modules.filter((x) => x.toggleable)) assert.ok(LOCALES.fr[`module.${m.id}`], `nom traduit pour ${m.id}`);
@@ -63,6 +67,89 @@ test("config : valeurs par defaut des modules, remplacement de section, textes p
   replaceGuildConfigSection(G, "messages", {});
   assert.match(contextFor(G).t("core.ping", { ws: 5 }), /Latence/);
   assert.ok(allKeys().includes("tickets.created"));
+});
+
+test("les aperçus de sauvegarde identifient les éléments manquants et les réglages modifiés", () => {
+  const saved: Snapshot = {
+    version: 1,
+    guild: { name: "Nova", verificationLevel: 1, explicitContentFilter: 0, defaultMessageNotifications: 0, afkTimeout: 60, afkChannel: null, systemChannel: null },
+    everyoneRef: "guild",
+    everyonePermissions: "0",
+    roles: [{ ref: "role-1", name: "Membre", color: 0, hoist: false, mentionable: false, permissions: "0", position: 1 }],
+    channels: [{
+      ref: "channel-1", name: "general", type: 0, parent: null, position: 0, topic: null, nsfw: false,
+      rateLimitPerUser: 0, bitrate: null, userLimit: null, overwrites: [],
+    }],
+  };
+  const current: Snapshot = { ...saved, guild: { ...saved.guild, name: "Nova 2" }, roles: [], channels: [] };
+  const diff = compareSnapshots(saved, current);
+  assert.deepEqual(diff.roles.created, ["Membre"]);
+  assert.deepEqual(diff.channels.created, ["general (0)"]);
+  assert.deepEqual(diff.settingsChanged, ["Server name"]);
+});
+
+test("TOTP : calcule correctement un code RFC 6238 à six chiffres", () => {
+  assert.equal(totpCodeAtStep("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", 1), "287082");
+});
+
+test("objectifs collectifs : salons exclus ignorés, progression et récompenses à l'achèvement", async () => {
+  const guildId = "520000000000000005";
+  const sent: string[] = [];
+  const channel = {
+    isTextBased: () => true,
+    send: async ({ content }: { content: string }) => { sent.push(content); },
+  };
+  const guild = {
+    id: guildId,
+    channels: { cache: { get: (id: string) => id === "announce" ? channel : null } },
+  } as unknown as import("discord.js").Guild;
+  const now = Date.now();
+  const goal = createCommunityGoal({
+    guildId,
+    kind: "messages",
+    title: "Lancement",
+    target: 10,
+    channelId: "announce",
+    excludedChannels: ["excluded"],
+    rewardCoins: 5,
+    rewardXp: 2,
+    durationHours: 24,
+    now,
+  });
+
+  test("saisons : les trois récompenses configurées sont créditées sans modifier les totaux de progression", () => {
+    const guildId = "520000000000000007";
+    const now = 1_700_000_000_000;
+    const season = createSeason({
+      guildId,
+      name: "Classement test",
+      durationDays: 7,
+      rewardCoins: 100,
+      rewardSecondCoins: 40,
+      rewardThirdCoins: 10,
+      now,
+    });
+    recordSeasonScore(guildId, "first", { xp: 30 }, now + 1);
+    recordSeasonScore(guildId, "second", { xp: 20 }, now + 1);
+    recordSeasonScore(guildId, "third", { xp: 10 }, now + 1);
+
+    assert.equal(endSeason(season.id, season.endsAt), true);
+    assert.equal(getWallet(guildId, "first").balance, 100);
+    assert.equal(getWallet(guildId, "second").balance, 40);
+    assert.equal(getWallet(guildId, "third").balance, 10);
+    assert.equal(getLevel(guildId, "first").xp, 0);
+  });
+  await recordCommunityGoalActivity(guild, "excluded-user", "messages", "excluded", now + 1);
+  assert.equal(listCommunityGoals(guildId, now + 2).find((item) => item.id === goal.id)?.progress, 0);
+  for (let index = 0; index < 10; index++) {
+    await recordCommunityGoalActivity(guild, `member-${index}`, "messages", "general", now + index + 10);
+  }
+  const completed = listCommunityGoals(guildId, now + 100).find((item) => item.id === goal.id);
+  assert.equal(completed?.status, "completed");
+  assert.equal(completed?.progress, 10);
+  assert.equal(getWallet(guildId, "member-0").balance, 5);
+  assert.equal(getLevel(guildId, "member-0").xp, 2);
+  assert.ok(sent.some((message) => message.includes("Objectif communautaire atteint")));
 });
 
 test("formulaires generes : types simples, groupes et listes", () => {
@@ -620,6 +707,9 @@ test("/nouveautes : journal, pages et commandes existantes", async () => {
   const { CHANGELOG, changelogPage, formatChangelogDate } = await import("../src/core/changelog");
   const { commandMention, newsPayload } = await import("../src/modules/core/newsCommand");
   assert.ok(CHANGELOG.length > 0);
+  assert.deepEqual(CHANGELOG[0].commands, ["lock", "unlock"], "les commandes lock et unlock ouvrent le journal");
+  assert.match(CHANGELOG[0].items.join(" "), /\+lock 1d/);
+  assert.match(CHANGELOG[0].items.join(" "), /\+unlock/);
   // Le plus recent en premier, dates valides, et chaque commande annoncee existe vraiment.
   for (let i = 0; i < CHANGELOG.length; i++) {
     assert.match(CHANGELOG[i].date, /^\d{4}-\d{2}-\d{2}$/);

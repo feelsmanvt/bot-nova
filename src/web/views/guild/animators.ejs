@@ -1,0 +1,24 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<%- include("../partials/moduleHeader", { headerId: "economy-animators", headerTitle: "Rôle Animateur", headerDescription: "Choisis les rôles qui peuvent gérer l’économie et les outils communautaires depuis le panel.", headerIcon: "i-tag" }) %>
+
+<% if (error) { %><div class="notice error-notice"><%= error %></div><% } %>
+<div class="card">
+  <h2>Accès Animateur</h2>
+  <p class="muted">Les membres avec un de ces rôles peuvent gérer l’économie, les mini-jeux, la boutique, les statistiques, les messages programmés, les auto-réactions, les commandes personnalisées, les quiz, les quêtes, les sondages et les giveaways. Ils ne peuvent pas modifier les rôles Animateur ni accéder aux autres réglages du serveur.</p>
+  <% if (canManageGuild) { %>
+    <form method="post" action="/dashboard/<%= guild.id %>/economy/animators">
+      <input type="hidden" name="_csrf" value="<%= csrf %>" />
+      <label for="animator-roles">Rôles Animateur</label>
+      <select id="animator-roles" name="managers" multiple>
+        <% roles.forEach((role) => { %><option value="<%= role.id %>" <%= managerRoleIds.includes(role.id) ? "selected" : "" %>>@<%= role.name %></option><% }) %>
+      </select>
+      <p class="hint">Les modérateurs et les membres qui gèrent le serveur conservent leurs accès existants. Sélectionne jusqu’à 25 rôles.</p>
+      <div class="form-actions"><button class="btn" type="submit">Enregistrer les rôles</button></div>
+    </form>
+  <% } else { %>
+    <p class="hint">Seuls les membres qui gèrent le serveur peuvent modifier cette liste.</p>
+  <% } %>
+</div>
+
+<%- include("../partials/sidebar-end") %>

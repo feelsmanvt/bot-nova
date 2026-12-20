@@ -1,0 +1,30 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<%- include("../partials/moduleHeader", { headerId: "staff", headerTitle: "Actions du staff", headerDescription: "Sanctions, clôtures de tickets, décisions de candidatures et d’appels, et modifications depuis le panel." }) %>
+<form method="get" class="card">
+  <label for="jours">Période</label>
+  <select id="jours" name="jours">
+    <option value="7" <%= days === 7 ? "selected" : "" %>>7 jours</option>
+    <option value="30" <%= days === 30 ? "selected" : "" %>>30 jours</option>
+    <option value="90" <%= days === 90 ? "selected" : "" %>>90 jours</option>
+  </select>
+  <button class="btn small" type="submit">Filtrer</button>
+</form>
+<div class="card">
+  <h2>Actions par membre</h2>
+  <% if (!staffTotals.length) { %><p class="muted">Aucune action sur cette période.</p><% } %>
+  <% staffTotals.forEach((staff) => { %><p><strong><code><%= staff.id %></code></strong> · <%= staff.count %> action(s)</p><% }) %>
+</div>
+<div class="card">
+  <h2>Actions récentes</h2>
+  <% if (truncated) { %><p class="hint">Les 200 actions les plus récentes sont affichées.</p><% } %>
+  <% if (!rows.length) { %><p class="muted">Aucune action enregistrée.</p><% } %>
+  <% rows.forEach((row) => { %>
+    <details style="border-top:1px solid var(--line);padding:12px 0">
+      <summary><%= row.date %> · <strong><%= row.action %></strong> · <code><%= row.actor_id %></code></summary>
+      <p>Cible : <code><%= row.target %></code></p>
+      <% if (row.details) { %><pre style="white-space:pre-wrap;overflow-wrap:anywhere"><%= row.details %></pre><% } %>
+    </details>
+  <% }) %>
+</div>
+<%- include("../partials/sidebar-end") %>

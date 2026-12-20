@@ -1,0 +1,33 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<%- include("../partials/moduleHeader", { headerId: "templates", headerTitle: "Modèles de configuration", headerDescription: "Enregistre, compare et applique les réglages du serveur. L’application crée automatiquement un modèle de reprise." }) %>
+<% if (saved) { %>
+  <div class="notice">Opération effectuée.
+    <% if (rollback) { %> <a href="/dashboard/<%= guild.id %>/templates/<%= rollback %>/preview">Ouvrir la reprise avant application</a><% } %>
+    <% if (created) { %> Modèle créé : <a href="/dashboard/<%= guild.id %>/templates/<%= created %>/preview">aperçu</a><% } %>
+  </div>
+<% } %>
+<form method="post" action="/dashboard/<%= guild.id %>/templates" class="card">
+  <input type="hidden" name="_csrf" value="<%= csrf %>" />
+  <h2>Créer un modèle depuis la configuration actuelle</h2>
+  <label for="name">Nom</label>
+  <input id="name" name="name" maxlength="60" required />
+  <button class="btn" type="submit">Enregistrer le modèle</button>
+</form>
+<div class="card">
+  <h2>Modèles enregistrés · <%= templates.length %></h2>
+  <% if (!templates.length) { %><p class="muted">Aucun modèle.</p><% } %>
+  <% templates.forEach((template) => { %>
+    <div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding:10px 0">
+      <span><strong><%= template.name %></strong> · <%= template.date %> · <code><%= template.created_by %></code></span>
+      <span>
+        <a class="btn small" href="/dashboard/<%= guild.id %>/templates/<%= template.id %>/preview">Comparer</a>
+        <form method="post" action="/dashboard/<%= guild.id %>/templates/<%= template.id %>/delete" style="display:inline" onsubmit="return confirm('Supprimer ce modèle ?');">
+          <input type="hidden" name="_csrf" value="<%= csrf %>" />
+          <button class="btn small danger" type="submit">Supprimer</button>
+        </form>
+      </span>
+    </div>
+  <% }) %>
+</div>
+<%- include("../partials/sidebar-end") %>

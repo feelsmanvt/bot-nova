@@ -31,6 +31,10 @@ export const COMMAND_DOCS: Record<string, CommandDoc> = {
     ex: [["+dashboard", "envoie le lien du panel (visible seulement par toi)"]],
     who: "Propriétaire du serveur ou rôle Co-Owner",
   },
+  "info-serveur": {
+    use: "Affiche les informations du serveur, puis toutes ses listes de rôles et d’émojis sur des pages navigables.",
+    ex: [["+info-serveur", "parcourt les informations, tous les rôles et tous les émojis du serveur"]],
+  },
   last: {
     use: "Retrouve les 5 derniers messages où tu as été mentionné, avec un bouton pour aller y répondre.",
     ex: [["+last ping", "liste tes 5 dernières mentions (visible seulement par toi)"]],
@@ -134,6 +138,8 @@ export const COMMAND_DOCS: Record<string, CommandDoc> = {
     ex: [["+purge 20", "supprime les 20 derniers messages"], ["+purge 50 @Membre", "supprime ses messages parmi les 50 derniers"], ["+purge 100 liens", "supprime les messages avec des liens"]],
     note: "Discord ne permet pas de supprimer en masse les messages de plus de 14 jours.",
   },
+  lock: { use: "Verrouille le salon courant en interdisant l’écriture; restaure les permissions d’origine à l’échéance.", ex: [["+lock", "verrouille jusqu’au déverrouillage manuel"], ["+lock 1d", "verrouille pendant un jour"], ["+lock 2h30m", "verrouille pendant deux heures et demie"]], who: "Permission « Gérer les salons »" },
+  unlock: { use: "Déverrouille le salon courant et restaure les permissions d’écriture enregistrées avant le verrouillage.", ex: [["+unlock", "déverrouille le salon"]], who: "Permission « Gérer les salons »" },
   casier: { use: "Affiche l'historique des sanctions d'un membre et les numéros de dossiers.", ex: [["+casier @Membre", "affiche son casier"]] },
   pardon: { use: "Annule une sanction : elle ne compte plus dans les strikes.", ex: [["+pardon 12", "annule le dossier n°12"], ["+pardon @Membre 12", "vérifie que le dossier est bien le sien avant d'annuler"]] },
   lockdown: {
@@ -231,6 +237,8 @@ export const COMMAND_DOCS: Record<string, CommandDoc> = {
   "work-top": { use: "Classe les travailleurs par nombre de sessions et revenus générés.", ex: [["+work-top", "affiche les meilleurs travailleurs"]] },
   "xp-top": { use: "Classe les membres ayant accumulé le plus d'XP.", ex: [["+xp-top", "affiche le classement XP"]] },
   boutique: { use: "Affiche les articles à acheter : bouclier, rôles temporaires, VIP…", ex: [["+boutique", "liste les articles"]] },
+  achats: { use: "Affiche tes 15 achats récents en boutique et indique ceux qui ont été remboursés.", ex: [["/achats", "consulte ton historique d’achats"]] },
+  saison: { use: "Affiche le classement XP, pièces gagnées et travaux de la saison en cours.", ex: [["/saison", "consulte le classement périodique"]] },
   acheter: { use: "Achète un article de la boutique ou une nourriture pour ton animal.", ex: [["+acheter Bouclier", "achète le bouclier 24 h"], ["+acheter Pain", "achète du pain pour ton animal"]] },
   inv: { use: "Ton inventaire : les nourritures (avec leur rang) et les objets achetés.", ex: [["+inv", "affiche ton inventaire"]] },
   rob: { use: "Tente de voler 15 à 35 % du liquide d'un membre (50 % de réussite).", ex: [["+rob @Membre", "tente un vol (délai de 12 h)"]], note: "La cible doit avoir au moins 200 pièces en liquide. En cas d'échec, tu lui verses 200 pièces d'amende. La banque est intouchable et un bouclier bloque l'attaque." },

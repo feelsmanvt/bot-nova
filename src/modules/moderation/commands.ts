@@ -17,6 +17,7 @@ import { sendLogCard } from "../logs/send";
 import { banUser, kickMember, muteMember, unbanUser, unmuteMember, warnMember } from "./actions";
 import { checkHierarchy } from "./hierarchy";
 import { isBotOwner } from "../../bot/owners";
+import { isLockableChannel, lockTextChannel, unlockTextChannel } from "./channelLock";
 import { createCase, deactivateCase, getCase, listCases, activeStrikePoints, warnToRemove } from "./service";
 
 type Interaction = ChatInputCommandInteraction<"cached">;
@@ -311,4 +312,46 @@ const pardon: Command = {
   },
 };
 
-export const moderationCommands: Command[] = [ban, tempban, unban, kick, muteCommand("mute", false), muteCommand("tempmute", true), unmute, warn, unwarn, purge, casier, pardon];
+const lock: Command = {
+  module: "moderation",
+  data: new SlashCommandBuilder()
+    .setName("lock")
+    .setDescription("Empêcher les membres d’écrire dans ce salon")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
+    .addStringOption((option) => option.setName("duree").setDescription("Durée facultative (ex. 1h, 1d, 1w)").setMaxLength(100)),
+  async execute(interaction) {
+    const channel = interaction.channel;
+    if (!isLockableChannel(channel)) return fail(interaction, "Cette commande fonctionne dans un salon textuel ou d’annonces, pas dans un fil.");
+    const botMember = interaction.guild.members.me;
+    if (!botMember?.permissionsIn(channel).has(PermissionFlagsBits.ManageChannels)) return fail(interaction, "Le bot doit avoir la permission « Gérer les salons » ici.");
+    const rawDuration = interaction.options.getString("duree");
+    const durationMs = rawDuration ? parseDuration(rawDuration) : null;
+    if (rawDuration && (!durationMs || !Number.isSafeInteger(Date.now() + durationMs))) {
+      return fail(interaction, "Durée invalide ou trop longue. Exemples : 1h, 1d, 1w.");
+    }
+
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const result = await lockTextChannel(interaction.guild, channel, durationMs);
+    const expiration = result.expiresAt ? ` jusqu’à <t:${Math.floor(result.expiresAt / 1000)}:F> (<t:${Math.floor(result.expiresAt / 1000)}:R>)` : "";
+    const prefix = result.status === "already_locked" ? "Le salon était déjà verrouillé; l’échéance a été mise à jour" : "Salon verrouillé";
+    await interaction.editReply({ embeds: [successEmbed(`${prefix}${expiration}.`)] });
+  },
+};
+
+const unlock: Command = {
+  module: "moderation",
+  data: new SlashCommandBuilder().setName("unlock").setDescription("Rétablir les permissions d’écriture de ce salon").setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels),
+  async execute(interaction) {
+    const channel = interaction.channel;
+    if (!isLockableChannel(channel)) return fail(interaction, "Cette commande fonctionne dans un salon textuel ou d’annonces, pas dans un fil.");
+    const botMember = interaction.guild.members.me;
+    if (!botMember?.permissionsIn(channel).has(PermissionFlagsBits.ManageChannels)) return fail(interaction, "Le bot doit avoir la permission « Gérer les salons » ici.");
+
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const result = await unlockTextChannel(interaction.guild, channel.id);
+    const response = result === "unlocked" ? "Le salon est déverrouillé; ses permissions précédentes ont été restaurées." : "Ce salon n’était pas verrouillé par cette commande.";
+    await interaction.editReply({ embeds: [successEmbed(response)] });
+  },
+};
+
+export const moderationCommands: Command[] = [ban, tempban, unban, kick, muteCommand("mute", false), muteCommand("tempmute", true), unmute, warn, unwarn, purge, casier, pardon, lock, unlock];

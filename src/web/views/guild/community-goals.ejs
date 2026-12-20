@@ -1,0 +1,37 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<%- include("../partials/moduleHeader", { headerId: "communitygoals", headerTitle: "Événements collectifs", headerDescription: "Objectifs temporaires de messages ou de bonnes réponses au quiz. Les salons exclus ne comptent jamais." }) %>
+<% if (saved) { %><div class="notice">Objectif créé.</div><% } %>
+<% if (error === "channel") { %><div class="notice error-notice">Choisis un salon d’annonce valide.</div><% } %>
+<% if (error === "values") { %><div class="notice error-notice">Valeurs invalides, ou cinq objectifs actifs sont déjà en cours.</div><% } %>
+<form method="post" action="/dashboard/<%= guild.id %>/community-goals" class="card">
+  <input type="hidden" name="_csrf" value="<%= csrf %>" />
+  <h2>Lancer un objectif</h2>
+  <label for="title">Nom de l’objectif</label><input id="title" name="title" maxlength="80" required />
+  <label for="kind">Type</label>
+  <select id="kind" name="kind"><option value="messages">Nombre de messages</option><option value="quiz">Bonnes réponses au quiz</option></select>
+  <label for="target">Objectif (10–100 000)</label><input id="target" name="target" type="number" min="10" max="100000" required />
+  <label for="durationHours">Durée (heures, 1–720)</label><input id="durationHours" name="durationHours" type="number" min="1" max="720" value="168" required />
+  <label for="channelId">Salon d’annonce</label>
+  <select id="channelId" name="channelId" required><option value="">— Choisir —</option><% channels.forEach((channel) => { %><option value="<%= channel.id %>">#<%= channel.name %></option><% }) %></select>
+  <label for="excludedChannels">Salons exclus du comptage</label>
+  <select id="excludedChannels" name="excludedChannels" multiple><% channels.forEach((channel) => { %><option value="<%= channel.id %>">#<%= channel.name %></option><% }) %></select>
+  <div class="row">
+    <div><label for="rewardCoins">Pièces par participant</label><input id="rewardCoins" name="rewardCoins" type="number" min="0" max="1000000" value="0" required /></div>
+    <div><label for="rewardXp">XP par participant</label><input id="rewardXp" name="rewardXp" type="number" min="0" max="100000" value="0" required /></div>
+  </div>
+  <p class="hint">Pour réduire le spam, chaque membre ne contribue qu’une fois toutes les 30 secondes par objectif. Les récompenses sont versées une fois à chaque participant lorsque l’objectif est atteint. Maximum : cinq objectifs simultanés.</p>
+  <button class="btn" type="submit">Démarrer</button>
+</form>
+<div class="card">
+  <h2>Objectifs récents</h2>
+  <% if (!goals.length) { %><p class="muted">Aucun objectif créé.</p><% } %>
+  <% goals.forEach((goal) => { %>
+    <div style="border-top:1px solid var(--line);padding:12px 0">
+      <strong><%= goal.title %></strong> · <%= goal.kind === "messages" ? "messages" : "quiz" %> · <%= goal.progress %>/<%= goal.target %>
+      <p><%= goal.status === "active" ? "En cours" : goal.status === "completed" ? "Atteint" : "Expiré" %> · fin <%= new Date(goal.endsAt).toLocaleString("fr-FR") %></p>
+      <p class="hint">Récompense : <%= goal.rewardCoins %> pièces et <%= goal.rewardXp %> XP par participant · <%= goal.excludedChannels.length %> salon(s) exclus</p>
+    </div>
+  <% }) %>
+</div>
+<%- include("../partials/sidebar-end") %>

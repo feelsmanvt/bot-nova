@@ -1,0 +1,27 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<%- include("../partials/moduleHeader", { headerId: "backups", headerTitle: "Aperçu de restauration", headerDescription: `Comparaison de la sauvegarde ${backup.code} avec le serveur actuel. Rien n’est modifié sur cette page.` }) %>
+<%
+  const sections = [
+    ["Rôles à créer", diff.roles.created],
+    ["Rôles à supprimer", diff.roles.removed],
+    ["Rôles à modifier", diff.roles.changed],
+    ["Salons à créer", diff.channels.created],
+    ["Salons à supprimer", diff.channels.removed],
+    ["Salons à modifier", diff.channels.changed],
+    ["Paramètres à modifier", diff.settingsChanged],
+  ];
+%>
+<div class="card">
+  <p>Sauvegarde de <strong><%= backup.guildName %></strong> · <%= new Date(backup.createdAt).toLocaleString("fr-FR") %></p>
+  <% sections.forEach(([title, items]) => { %>
+    <h2><%= title %> · <%= items.length %></h2>
+    <% if (items.length) { %>
+      <ul><% items.slice(0, 100).forEach(item => { %><li><%= item %></li><% }) %></ul>
+      <% if (items.length > 100) { %><p class="hint">Les 100 premiers éléments sont affichés.</p><% } %>
+    <% } else { %><p class="muted">Aucun.</p><% } %>
+  <% }) %>
+  <p class="hint">Pour appliquer une sauvegarde, utilise <code>+backup charger <%= backup.code %></code>. Nova affichera à nouveau la comparaison et demandera une confirmation avant toute modification.</p>
+  <a class="btn" href="/dashboard/<%= guild.id %>/backups">Retour aux sauvegardes</a>
+</div>
+<%- include("../partials/sidebar-end") %>

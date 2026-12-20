@@ -1,5 +1,7 @@
 import { db } from "../../db";
 import type { EscalationStep } from "../../core/guildConfig";
+import { logger } from "../../core/logger";
+import { observeModerationCase } from "../securityAlerts";
 
 export type CaseType = "warn" | "mute" | "unmute" | "kick" | "ban" | "tempban" | "unban" | "purge";
 
@@ -84,7 +86,9 @@ export function createCase(input: NewCase): ModCase {
       durationMs ? now + durationMs : null,
       now,
     );
-  return getCaseById(Number(result.lastInsertRowid))!;
+  const created = getCaseById(Number(result.lastInsertRowid))!;
+  void observeModerationCase(created.guildId, created.moderatorId, created.type, now).catch((error) => logger.error("Observation des actions de modération échouée :", error));
+  return created;
 }
 
 export function getCaseById(id: number): ModCase | null {

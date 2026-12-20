@@ -34,6 +34,50 @@ export interface Snapshot {
   }[];
 }
 
+export interface SnapshotDiff {
+  roles: { created: string[]; removed: string[]; changed: string[] };
+  channels: { created: string[]; removed: string[]; changed: string[] };
+  settingsChanged: string[];
+}
+
+export function compareSnapshots(saved: Snapshot, current: Snapshot): SnapshotDiff {
+  const compareNamed = <T extends { name: string }>(oldItems: T[], newItems: T[], describe: (item: T) => string, fields: (oldItem: T, newItem: T) => boolean) => {
+    const oldByName = new Map(oldItems.map((item) => [item.name, item]));
+    const newByName = new Map(newItems.map((item) => [item.name, item]));
+    const created = oldItems.filter((item) => !newByName.has(item.name)).map(describe);
+    const removed = newItems.filter((item) => !oldByName.has(item.name)).map(describe);
+    const changed: string[] = [];
+    for (const [name, oldItem] of oldByName) {
+      const newItem = newByName.get(name);
+      if (newItem && fields(oldItem, newItem)) changed.push(name);
+    }
+    return { created, removed, changed };
+  };
+  const roles = compareNamed(
+    saved.roles,
+    current.roles,
+    (role) => role.name,
+    (a, b) => a.color !== b.color || a.hoist !== b.hoist || a.mentionable !== b.mentionable || a.permissions !== b.permissions,
+  );
+  const channels = compareNamed(
+    saved.channels,
+    current.channels,
+    (channel) => `${channel.name} (${channel.type})`,
+    (a, b) => a.type !== b.type || a.parent !== b.parent || a.topic !== b.topic || a.nsfw !== b.nsfw || a.rateLimitPerUser !== b.rateLimitPerUser
+      || a.bitrate !== b.bitrate || a.userLimit !== b.userLimit || JSON.stringify(a.overwrites) !== JSON.stringify(b.overwrites),
+  );
+  const settingsChanged = [
+    ...(saved.guild.name !== current.guild.name ? ["Server name"] : []),
+    ...(saved.guild.verificationLevel !== current.guild.verificationLevel ? ["Verification level"] : []),
+    ...(saved.guild.explicitContentFilter !== current.guild.explicitContentFilter ? ["Explicit content filter"] : []),
+    ...(saved.guild.defaultMessageNotifications !== current.guild.defaultMessageNotifications ? ["Default notifications"] : []),
+    ...(saved.guild.afkTimeout !== current.guild.afkTimeout ? ["AFK timeout"] : []),
+    ...(saved.guild.afkChannel !== current.guild.afkChannel ? ["AFK channel"] : []),
+    ...(saved.guild.systemChannel !== current.guild.systemChannel ? ["System channel"] : []),
+  ];
+  return { roles, channels, settingsChanged };
+}
+
 export const SUPPORTED_CHANNEL_TYPES = [ChannelType.GuildCategory, ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildVoice, ChannelType.GuildStageVoice, ChannelType.GuildForum];
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

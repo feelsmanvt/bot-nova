@@ -1,8 +1,11 @@
 <%- include("../partials/head") %>
 <%- include("../partials/sidebar") %>
 <%- include("../partials/moduleHeader", { headerId: "backups", headerTitle: "Sauvegardes", headerDescription: "Rôles, salons, permissions et paramètres. Chaque code sert aussi de template : <code>+backup charger</code> l'applique sur n'importe quel serveur où se trouve " + botName + " (propriétaire du serveur uniquement)." }) %>
+<% const deleteAllowed = typeof canDeleteBackup === "undefined" || canDeleteBackup; %>
 
 <% if (created) { %><div class="notice">Sauvegarde créée : <code><%= created %></code></div><% } %>
+<% if (saved) { %><div class="notice">Opération effectuée.</div><% } %>
+<% if (typeof error !== "undefined" && error) { %><div class="notice error-notice"><%= error %></div><% } %>
 
 <div class="card">
   <div class="row" style="justify-content: space-between;">
@@ -25,10 +28,15 @@
             <td><%= b.roles %> rôles, <%= b.channels %> salons</td>
             <td><code><%= b.createdBy %></code></td>
             <td>
-              <form method="post" action="/dashboard/<%= guild.id %>/backups/<%= b.code %>/delete" onsubmit="return confirm('Supprimer la sauvegarde <%= b.code %> ?');">
-                <input type="hidden" name="_csrf" value="<%= csrf %>" />
-                <button class="btn small danger" type="submit">Supprimer</button>
-              </form>
+              <a class="btn small" href="/dashboard/<%= guild.id %>/backups/<%= b.code %>/preview">Aperçu</a>
+              <% if (deleteAllowed) { %>
+                <form method="post" action="/dashboard/<%= guild.id %>/backups/<%= b.code %>/delete" onsubmit="return confirm('Supprimer la sauvegarde <%= b.code %> ?');">
+                  <input type="hidden" name="_csrf" value="<%= csrf %>" />
+                  <label for="totp-<%= b.code %>">Code TOTP</label>
+                  <input id="totp-<%= b.code %>" name="totp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required />
+                  <button class="btn small danger" type="submit">Supprimer</button>
+                </form>
+              <% } %>
             </td>
           </tr>
         <% }) %>

@@ -3,7 +3,7 @@ import { config } from "../../config";
 import { COLORS, embed, errorEmbed, successEmbed } from "../../bot/embeds";
 import type { BotModule } from "../../bot/registry";
 import type { Command, ComponentHandler } from "../../bot/types";
-import { deleteBackup, getBackup, listBackups, restoreSnapshot, saveBackup, type RestoreOptions } from "./snapshot";
+import { compareSnapshots, createSnapshot, deleteBackup, getBackup, listBackups, restoreSnapshot, saveBackup, type RestoreOptions } from "./snapshot";
 
 /** Options de restauration encodees dans le customId du bouton de confirmation. */
 export function encodeOptions(o: RestoreOptions): string {
@@ -100,6 +100,18 @@ const command: Command = {
       wipe: interaction.options.getBoolean("tout_effacer") ?? false,
     };
     const parts = [options.roles && ctx.t("backup.part.roles"), options.channels && ctx.t("backup.part.channels"), options.settings && ctx.t("backup.part.settings")].filter(Boolean).join(", ");
+    const diff = compareSnapshots(backup.snapshot, createSnapshot(interaction.guild));
+    const changes = [
+      ...(options.roles ? [`Roles: ${diff.roles.created.length} to create, ${diff.roles.changed.length} to modify${options.wipe ? `, ${diff.roles.removed.length} to remove` : ""}`] : []),
+      ...(options.channels ? [`Channels: ${diff.channels.created.length} to create, ${diff.channels.changed.length} to modify${options.wipe ? `, ${diff.channels.removed.length} to remove` : ""}`] : []),
+      ...(options.settings ? [`Server settings changed: ${diff.settingsChanged.length}`] : []),
+    ];
+    const examples = [
+      ...(options.roles ? diff.roles.created.slice(0, 3).map((name) => `+ role ${name}`) : []),
+      ...(options.roles ? diff.roles.changed.slice(0, 3).map((name) => `~ role ${name}`) : []),
+      ...(options.channels ? diff.channels.created.slice(0, 3).map((name) => `+ channel ${name}`) : []),
+      ...(options.channels ? diff.channels.changed.slice(0, 3).map((name) => `~ channel ${name}`) : []),
+    ];
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder().setCustomId(`backup:confirm:${code}:${encodeOptions(options)}`).setLabel(ctx.t("backup.confirm.yes")).setStyle(ButtonStyle.Danger),
       new ButtonBuilder().setCustomId("backup:cancel").setLabel(ctx.t("backup.confirm.no")).setStyle(ButtonStyle.Secondary),
@@ -108,7 +120,14 @@ const command: Command = {
       embeds: [
         embed(COLORS.warning)
           .setTitle(ctx.t("backup.confirm.title", { code }))
-          .setDescription(ctx.t("backup.confirm.description", { source: backup.info.guildName, parts: parts || "—" }) + (options.wipe ? `\n\n${ctx.t("backup.confirm.wipe")}` : "")),
+          .setDescription([
+            ctx.t("backup.confirm.description", { source: backup.info.guildName, parts: parts || "—" }),
+            "",
+            "**Changes compared with this server**",
+            ...changes,
+            ...(examples.length ? ["", ...examples] : []),
+            ...(options.wipe ? [`\n${ctx.t("backup.confirm.wipe")}`] : []),
+          ].join("\n")),
       ],
       components: [row],
       ...ephemeral,

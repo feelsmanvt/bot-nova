@@ -1,0 +1,25 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<%- include("../partials/moduleHeader", { headerId: "economy-refunds", headerTitle: "Remboursements boutique", headerDescription: "Validation manuelle réservée au staff. Chaque remboursement crédite le prix et est ajouté au journal des actions du staff." }) %>
+<% if (saved) { %><div class="notice">Remboursement enregistré et crédité.</div><% } %>
+<% if (error === "handled") { %><div class="notice error-notice">Cet achat est introuvable ou a déjà été remboursé.</div><% } %>
+<% if (error === "invalid") { %><div class="notice error-notice">Identifiant d’achat invalide.</div><% } %>
+<div class="card">
+  <p class="hint">Les effets attribués par l’achat ne sont pas automatiquement retirés. Vérifie le rôle ou l’objet avant de valider le crédit.</p>
+  <% if (!purchases.length) { %><p class="muted">Aucun achat enregistré.</p><% } %>
+  <% purchases.forEach((purchase) => { %>
+    <div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding:10px 0">
+      <span>#<%= purchase.id %> · <strong><%= purchase.itemName %></strong> · <code><%= purchase.userId %></code> · <%= purchase.price %> <%= purchase.currency %> · <%= new Date(purchase.createdAt).toLocaleString("fr-FR") %>
+        <% if (purchase.status === "refunded") { %> · remboursé<% } %>
+      </span>
+      <% if (purchase.status === "completed") { %>
+        <form method="post" action="/dashboard/<%= guild.id %>/economy/refunds" onsubmit="return confirm('Créditer <%= purchase.price %> <%= purchase.currency %> au membre ?');">
+          <input type="hidden" name="_csrf" value="<%= csrf %>" />
+          <input type="hidden" name="purchaseId" value="<%= purchase.id %>" />
+          <button class="btn small danger" type="submit">Valider le remboursement</button>
+        </form>
+      <% } %>
+    </div>
+  <% }) %>
+</div>
+<%- include("../partials/sidebar-end") %>

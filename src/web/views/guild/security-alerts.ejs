@@ -1,0 +1,38 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<%- include("../partials/moduleHeader", { headerId: "securityalerts", headerTitle: "Alertes de sécurité", headerDescription: "Mode observation : Nova alerte le staff mais ne supprime aucun message et n’applique aucune sanction." }) %>
+<% if (saved) { %><div class="notice">Réglages enregistrés.</div><% } %>
+<% if (error === "threshold") { %><div class="notice error-notice">Un seuil est invalide. Vérifie les bornes indiquées.</div><% } %>
+<% if (error === "channel") { %><div class="notice error-notice">Le salon choisi n’est pas un salon textuel valide de ce serveur.</div><% } %>
+<form method="post" action="/dashboard/<%= guild.id %>/security-alerts">
+  <input type="hidden" name="_csrf" value="<%= csrf %>" />
+  <div class="card">
+    <h2>Activation et destination</h2>
+    <label class="check"><input type="checkbox" name="enabled" <%= settings.enabled ? "checked" : "" %> /> Activer la surveillance</label>
+    <label for="channelId">Salon d’alerte</label>
+    <select id="channelId" name="channelId">
+      <option value="">— Aucun —</option>
+      <% channels.forEach((channel) => { %><option value="<%= channel.id %>" <%= settings.channelId === channel.id ? "selected" : "" %>>#<%= channel.name %></option><% }) %>
+    </select>
+    <label for="windowSeconds">Fenêtre d’observation (secondes, 30–3600)</label>
+    <input id="windowSeconds" name="windowSeconds" type="number" min="30" max="3600" value="<%= settings.windowSeconds %>" required />
+    <label for="trustedRoles">Rôles de confiance (exclus des alertes)</label>
+    <select id="trustedRoles" name="trustedRoles" multiple>
+      <% roles.forEach((role) => { %><option value="<%= role.id %>" <%= settings.trustedRoles.includes(role.id) ? "selected" : "" %>>@<%= role.name %></option><% }) %>
+    </select>
+  </div>
+  <div class="card">
+    <h2>Seuils d’alerte</h2>
+    <label for="recentAccountDays">Compte créé depuis moins de (jours, 1–30)</label>
+    <input id="recentAccountDays" name="recentAccountDays" type="number" min="1" max="30" value="<%= settings.recentAccountDays %>" required />
+    <label for="recentAccountThreshold">Nombre de comptes récents dans la fenêtre (3–100)</label>
+    <input id="recentAccountThreshold" name="recentAccountThreshold" type="number" min="3" max="100" value="<%= settings.recentAccountThreshold %>" required />
+    <label for="mentionsThreshold">Messages avec mentions répétées par un membre dans la fenêtre (3–100)</label>
+    <input id="mentionsThreshold" name="mentionsThreshold" type="number" min="3" max="100" value="<%= settings.mentionsThreshold %>" required />
+    <label for="moderationThreshold">Actions de modération par un membre du staff dans la fenêtre (3–100)</label>
+    <input id="moderationThreshold" name="moderationThreshold" type="number" min="3" max="100" value="<%= settings.moderationThreshold %>" required />
+    <p class="hint">Les alertes sont limitées à une par type et par fenêtre pour réduire le spam. Le journal d’observation technique est supprimé après 7 jours.</p>
+  </div>
+  <div class="form-actions"><button class="btn" type="submit">Enregistrer</button></div>
+</form>
+<%- include("../partials/sidebar-end") %>

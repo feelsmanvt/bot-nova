@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { formatDuration } from "../../core/duration";
+import { db } from "../../db";
 import { moduleConfig, registerModuleDefaults, updateGuildConfig } from "../../core/guildConfig";
 import { registerStrings } from "../../i18n";
 import { embed, errorEmbed, successEmbed } from "../../bot/embeds";
@@ -10,6 +11,8 @@ import { grantTemporaryRole } from "../core/roleCommands";
 import { addBalance, addItem, consumeBuffUse, getInventory, getWallet, nextDailyStreak, recordWork, richest, setDaily, setShield, transfer, trySpend } from "./service";
 import { activeBuff, applyBuff, FOODS, JOBS, WORK_LINES, workTipBonus } from "./catalog";
 import { foodByName } from "./petService";
+import { listShopPurchases } from "./shopHistory";
+import { activeSeason, seasonLeaderboard, setupSeasons } from "./seasons";
 import { advancedEconomyCommands, advancedEconomyComponents } from "./advanced";
 
 export interface ShopItem {
@@ -21,6 +24,8 @@ export interface ShopItem {
   stock: number;
   kind?: "item" | "shield" | "role" | "vip";
   durationMs?: number;
+  availableFrom?: number;
+  availableUntil?: number;
 }
 
 export interface EconomyConfig {
@@ -29,7 +34,7 @@ export interface EconomyConfig {
   dailyStreakBonus: number;
   workCooldownMinutes: number;
   shop: ShopItem[];
-  /** Roles qui gerent la boutique dans le panel (ex : Animateurs), en plus des moderateurs. */
+  /** Roles Animateur choisis dans le panel. */
   shopManagerRoleIds: string[];
 }
 
@@ -245,10 +250,16 @@ const buy: Command = {
         return interaction.reply({ embeds: [errorEmbed(ctx.t("eco.poor", { balance: fmt(getWallet(interaction.guildId, interaction.user.id).balance), currency: cfg.currency }))], flags: MessageFlags.Ephemeral });
       }
       addItem(interaction.guildId, interaction.user.id, food.id);
+      db().prepare("INSERT INTO shop_purchases (guild_id, user_id, item_id, item_name, price, currency, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .run(interaction.guildId, interaction.user.id, food.id, food.name, food.price, cfg.currency, Date.now());
       return interaction.reply({ embeds: [successEmbed(`Tu as acheté **${food.name}** pour **${fmt(food.price)}** ${cfg.currency}.`)] });
     }
     const item = cfg.shop.find((i) => i.name.toLowerCase() === query) ?? cfg.shop.find((i) => i.name.toLowerCase().includes(query));
     if (!item) return interaction.reply({ embeds: [errorEmbed(ctx.t("eco.buy.notFound"))], flags: MessageFlags.Ephemeral });
+    const now = Date.now();
+    if ((item.availableFrom && now < item.availableFrom) || (item.availableUntil && now > item.availableUntil)) {
+      return interaction.reply({ embeds: [errorEmbed("Cet article n’est pas disponible actuellement.")], flags: MessageFlags.Ephemeral });
+    }
     if (item.roleId && interaction.member.roles.cache.has(item.roleId)) return interaction.reply({ embeds: [errorEmbed(ctx.t("eco.buy.owned"))], flags: MessageFlags.Ephemeral });
     if (item.stock < 0) return interaction.reply({ embeds: [errorEmbed(ctx.t("eco.buy.soldOut"))], flags: MessageFlags.Ephemeral });
     if ((item.kind === "role" || item.kind === "vip") && !item.roleId) return interaction.reply({ embeds: [errorEmbed("Cet article n’a pas encore de rôle : le staff doit le choisir dans le panel.")], flags: MessageFlags.Ephemeral });
@@ -276,6 +287,8 @@ const buy: Command = {
       const remaining = item.stock - 1;
       updateGuildConfig(interaction.guildId, { economy: { shop: cfg.shop.map((i) => (i.id === item.id ? { ...i, stock: remaining === 0 ? -1 : remaining } : i)) } });
     }
+    db().prepare("INSERT INTO shop_purchases (guild_id, user_id, item_id, item_name, price, currency, role_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(interaction.guildId, interaction.user.id, item.id, item.name, item.price, cfg.currency, item.roleId, Date.now());
     await interaction.reply({ embeds: [successEmbed(ctx.t("eco.buy.ok", { name: item.name, price: fmt(item.price), currency: cfg.currency }))] });
   },
 };
@@ -293,6 +306,38 @@ const inventory: Command = {
     const objects = lines.filter((l) => !l.food).map((l) => l.line);
     const body = [foods.length ? `**🍖 Nourritures** (pour \`+feed\`)\n${foods.join("\n")}` : "", objects.length ? `**🎁 Objets**\n${objects.join("\n")}` : ""].filter(Boolean).join("\n\n");
     await interaction.reply({ embeds: [embed().setTitle(ctx.t("eco.inventory.title", { user: interaction.user.username })).setDescription(body || ctx.t("eco.inventory.empty"))], flags: MessageFlags.Ephemeral });
+  },
+};
+
+const purchases: Command = {
+  module: "economy",
+  data: new SlashCommandBuilder().setName("achats").setDescription("Consulter l’historique de tes achats en boutique"),
+  async execute(interaction) {
+    const history = listShopPurchases(interaction.guildId, interaction.user.id, 15);
+    const lines = history.map((purchase) => {
+      const state = purchase.status === "refunded" ? " · remboursé" : "";
+      return `• ${new Date(purchase.createdAt).toLocaleDateString("fr-FR")} — **${purchase.itemName}** · ${fmt(purchase.price)} ${purchase.currency}${state}`;
+    });
+    await interaction.reply({
+      embeds: [embed().setTitle("Tes achats récents").setDescription(lines.join("\n") || "Aucun achat enregistré.")],
+      flags: MessageFlags.Ephemeral,
+    });
+  },
+};
+
+const seasonRanking: Command = {
+  module: "economy",
+  data: new SlashCommandBuilder().setName("saison").setDescription("Consulter le classement de la saison en cours"),
+  async execute(interaction) {
+    const season = activeSeason(interaction.guildId);
+    if (!season) return interaction.reply({ embeds: [embed().setDescription("Aucune saison active sur ce serveur.")], flags: MessageFlags.Ephemeral });
+    const lines = seasonLeaderboard(interaction.guildId, season.id, 10).map((score, index) =>
+      `${index + 1}. <@${score.userId}> — ${score.xp} XP · ${fmt(score.coins)} pièces · ${score.work} session(s) de travail`,
+    );
+    await interaction.reply({
+      embeds: [embed().setTitle(`🏆 ${season.name}`).setDescription(lines.join("\n") || "Le classement se remplira avec l’activité.")],
+      allowedMentions: { parse: [] },
+    });
   },
 };
 
@@ -314,9 +359,10 @@ export const economyModule: BotModule = {
   name: "Économie",
   description: "Monnaie du serveur, +daily avec série, +work, +pay, boutique de rôles et d'objets, inventaire.",
   toggleable: true,
-  commands: [balance, daily, work, pay, shop, buy, inventory, topCommand("argent-top"), topCommand("top-argent"), ...advancedEconomyCommands],
+  commands: [balance, daily, work, pay, shop, buy, inventory, purchases, seasonRanking, topCommand("argent-top"), topCommand("top-argent"), ...advancedEconomyCommands],
   events: [],
   components: advancedEconomyComponents,
+  setup: setupSeasons,
   settings: {
     title: "Économie",
     description:
@@ -326,7 +372,6 @@ export const economyModule: BotModule = {
       { key: "dailyAmount", type: "number", label: "Montant du +daily", min: 0, max: 1000000 },
       { key: "dailyStreakBonus", type: "number", label: "Bonus par jour de série (30 jours max)", min: 0, max: 100000 },
       { key: "workCooldownMinutes", type: "number", label: "Délai entre deux +work (minutes)", min: 1, max: 10080 },
-      { key: "shopManagerRoleIds", type: "roles", label: "Rôles qui gèrent la boutique dans le panel (ex : Animateurs)", hint: "En plus des modérateurs. Ces rôles voient seulement la page Boutique du panel." },
       {
         key: "shop",
         type: "list",
