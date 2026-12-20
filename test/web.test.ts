@@ -478,7 +478,7 @@ test("les pages de securite se rendent sans erreur", async () => {
   for (const done of [null, "alt"]) {
     const page = await ejs.renderFile(path.join(views, "verify.ejs"), { ...common, title: "V", token: "t", siteKey: "", done, ipNotice: true });
     if (done === "alt") assert.match(page, /double compte/);
-    else assert.match(page, /empreinte chiffrée/);
+    else assert.match(page, /Conditions et données utilisées/);
   }
   const backups = await ejs.renderFile(path.join(views, "guild", "backups.ejs"), { ...common, active: "backups", created: "ABC", backups: [{ code: "ABC", createdAt: 0, roles: 1, channels: 2, createdBy: "1" }] });
   assert.match(backups, /backups\/ABC\/delete/);
@@ -513,6 +513,15 @@ test("les pages de securite se rendent sans erreur", async () => {
 test("un lien de verification invalide est refuse", async () => {
   const res = await fetch(base + "/verify/123?t=faux");
   assert.equal(res.status, 400);
+});
+
+test("les conditions de traitement des données sont accessibles sans connexion", async () => {
+  const res = await fetch(base + "/verification/donnees");
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /empreinte HMAC-SHA256/);
+  assert.match(html, /180 jours/);
+  assert.match(html, /Cloudflare/);
 });
 test("acces proprietaire : tous les serveurs du bot pour OWNER_IDS", async () => {
   const { accessibleGuilds } = await import("../src/web/server");

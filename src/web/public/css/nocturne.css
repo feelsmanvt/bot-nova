@@ -314,6 +314,10 @@ tr.inactive td { opacity: 0.45; text-decoration: line-through; }
 .error-page { max-width: 520px; margin: 120px auto; padding: 0 24px; text-align: center; }
 .error-page img { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; margin-bottom: 20px; }
 .verify-page form { margin-top: 12px; }
+.verification-data { max-width: 720px; text-align: left; }
+.verification-data > img { display: block; }
+.verification-data h2 { margin-top: 22px; }
+.verification-data li { margin-bottom: 8px; }
 
 @media (max-width: 960px) {
   .hero { grid-template-columns: 1fr; padding-top: 44px; }

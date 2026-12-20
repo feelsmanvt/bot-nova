@@ -722,6 +722,9 @@ export function createApp(client: Client): express.Express {
   app.use("/dashboard/:guildId", requireLogin, guildRouter);
 
   // ---- Verification web (lien personnel signe, sans connexion) ----
+  app.get("/verification/donnees", (_req, res) => {
+    res.render("verification-data", { title: "Données utilisées pour la vérification" });
+  });
   app.get("/verify/:guildId", (req, res) => {
     const token = String(req.query.t ?? "");
     const data = readVerifyToken(token);

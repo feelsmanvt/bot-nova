@@ -1,0 +1,23 @@
+<%- include("partials/head") %>
+<main class="error-page verification-data">
+  <img src="<%= botAvatarUrl(256) %>" alt="" />
+  <h1>Données utilisées pour la vérification</h1>
+  <p class="muted">Ces traitements dépendent des réglages du serveur sur lequel tu vérifies ton compte.</p>
+
+  <h2>Détection des doubles comptes</h2>
+  <p>Lorsque le serveur utilise la vérification web et que l’option « Bloquer les doubles comptes » est activée, Nova utilise ton adresse IP après la réussite du captcha afin de détecter les comptes liés à une personne bannie.</p>
+  <ul>
+    <li>Nova normalise l’adresse IP, puis crée une empreinte HMAC-SHA256 avec une clé secrète du serveur. L’adresse IP brute n’est pas enregistrée dans la base de données de cette fonctionnalité.</li>
+    <li>L’empreinte est associée à ton identifiant Discord, au serveur concerné et à la date de vérification.</li>
+    <li>Les empreintes sont conservées au maximum 180 jours; les entrées expirées sont supprimées lors d’un nouvel enregistrement.</li>
+    <li>Une correspondance avec un compte banni peut entraîner le refus de vérification et l’expulsion. Une même connexion partagée (foyer, école ou réseau public) peut créer une correspondance erronée.</li>
+  </ul>
+
+  <h2>Cloudflare Turnstile</h2>
+  <p>Si le serveur a activé Turnstile, l’adresse IP peut également être transmise à Cloudflare pour valider le captcha. Ce traitement est soumis aux pratiques de confidentialité de Cloudflare.</p>
+
+  <p class="muted small">Ce contrôle ne s’applique pas si l’option de détection des doubles comptes est désactivée sur le serveur.</p>
+  <p><a class="btn secondary" href="/">Retour à Nova</a></p>
+</main>
+</body>
+</html>
