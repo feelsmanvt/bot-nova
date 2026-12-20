@@ -52,6 +52,33 @@ test("page /docs : chaque commande expliquee avec ses exemples", async () => {
   assert.match(html, /href="\/docs"/, "lien dans l'en-tete");
 });
 
+test("+info-serveur : toutes les listes de rôles et d’émojis sont paginées sans perte", async () => {
+  const { serverInfoPages } = await import("../src/modules/core/serverInfoCommand");
+  const roles = Array.from({ length: 59 }, (_, i) => ({ id: `role-${i + 1}` }));
+  const emojis = Array.from({ length: 161 }, (_, i) => ({ name: `emoji_${i + 1}`, display: `<:emoji_${i + 1}:emoji-id-${i + 1}>` }));
+  const pages = serverInfoPages({
+    name: "Nova",
+    id: "guild-id",
+    ownerId: "owner-id",
+    createdTimestamp: 0,
+    memberCount: 93,
+    channelCount: 73,
+    boostCount: 9,
+    boostLevel: 2,
+    roles,
+    emojis,
+  });
+  const rolePages = pages.filter((page) => page.title.startsWith("Rôles"));
+  const emojiPages = pages.filter((page) => page.title.startsWith("Émojis"));
+  assert.equal(rolePages.length > 0, true);
+  assert.equal(emojiPages.length > 1, true);
+  assert.ok(pages.every((page) => page.description.length <= 4096));
+  for (const role of roles) assert.equal(rolePages.filter((page) => page.description.includes(`<@&${role.id}>`)).length, 1, role.id);
+  for (const emoji of emojis) assert.equal(emojiPages.filter((page) => page.description.includes(`:${emoji.name}:`)).length, 1, emoji.name);
+  assert.match(pages[0].description, /\*\*Rôles :\*\* 59/);
+  assert.match(pages[0].description, /\*\*Émojis :\*\* 161/);
+});
+
 test("les fichiers statiques sont servis", async () => {
   const css = await fetch(base + "/public/css/nocturne.css");
   assert.equal(css.status, 200);
@@ -125,8 +152,10 @@ test("les logs sont dans le groupe Bot du menu du dashboard", () => {
 test("la boutique est visible au staff autorisé et valide les articles", () => {
   const noAccess = navGroups("shop-nav-guild");
   const staffAccess = navGroups("shop-nav-guild", true);
+  const animatorAccess = navGroups("shop-nav-guild", true, true);
   assert.equal(noAccess.find((group) => group.title === "Économie & jeux")?.items.some((item) => item.id === "economy-shop"), false);
   assert.deepEqual(staffAccess.find((group) => group.title === "Économie & jeux")?.items.find((item) => item.id === "economy-shop")?.href, "/dashboard/shop-nav-guild/economy/shop");
+  assert.deepEqual(animatorAccess.find((group) => group.title === "Économie & jeux")?.items.find((item) => item.id === "economy-animators")?.href, "/dashboard/shop-nav-guild/economy/animators");
 
   const parsed = parseShopItems(
     { id: "vip", name: "VIP", description: "Accès VIP", price: "500", stock: "3", kind: "vip", roleId: "role-1", duration: "7j" },
@@ -143,6 +172,26 @@ test("la boutique est visible au staff autorisé et valide les articles", () => 
     kind: "vip",
     durationMs: 7 * 24 * 60 * 60 * 1000,
   });
+  const timed = parseShopItems({
+    id: "limited",
+    name: "Offre limitée",
+    price: "100",
+    stock: "2",
+    kind: "item",
+    availableFrom: "2030-01-01T10:00",
+    availableUntil: "2030-01-02T10:00",
+  }, new Set());
+  assert.equal(timed.error, null);
+  assert.equal(timed.items?.[0].availableFrom, new Date("2030-01-01T10:00").getTime());
+  assert.equal(timed.items?.[0].availableUntil, new Date("2030-01-02T10:00").getTime());
+  assert.match(parseShopItems({
+    id: "bad-range",
+    name: "Mauvaise période",
+    price: "100",
+    stock: "1",
+    availableFrom: "2030-01-02T10:00",
+    availableUntil: "2030-01-01T10:00",
+  }, new Set()).error ?? "", /postérieure/);
   assert.match(parseShopItems(
     { id: "vip", name: "VIP", price: "500", stock: "3", kind: "role", roleId: "role-1" },
     new Set(),
@@ -266,6 +315,31 @@ test("les pages du dashboard se rendent sans erreur", async () => {
   assert.match(shop, /name="items\[0\]\[name\]"/);
   assert.match(shop, /name="newItem\[id\]"/);
   assert.match(shop, /Supprimer/);
+  assert.doesNotMatch(shop, /Rôles qui gèrent la boutique/, "la sélection des animateurs est déplacée dans sa page dédiée");
+  const animators = await ejs.renderFile(path.join(views, "guild", "animators.ejs"), {
+    ...common,
+    title: "Rôle Animateur",
+    active: "economy-animators",
+    canManageGuild: true,
+    navGroups: [{ title: "Économie & jeux", items: [{ id: "economy-animators", name: "Rôle Animateur", href: "/animators", icon: "i-tag", disabled: false, toggle: false }] }],
+    roles: [{ id: "role-1", name: "Animateur" }],
+    managerRoleIds: ["role-1"],
+    error: "",
+  });
+  assert.match(animators, /name="managers" multiple/);
+  assert.match(animators, /value="role-1" selected/);
+  assert.match(animators, /les statistiques/);
+  const animatorReadOnly = await ejs.renderFile(path.join(views, "guild", "animators.ejs"), {
+    ...common,
+    title: "Rôle Animateur",
+    active: "economy-animators",
+    canManageGuild: false,
+    navGroups: [],
+    roles: [],
+    managerRoleIds: [],
+    error: "",
+  });
+  assert.doesNotMatch(animatorReadOnly, /name="managers"/, "les animateurs ne peuvent pas modifier les rôles qui leur donnent accès");
   const dashboard = await ejs.renderFile(path.join(views, "dashboard.ejs"), { ...common, title: "x", guilds: [{ id: "1", name: "A", iconUrl: null, members: 9, enabled: 4 }] });
   assert.match(dashboard, /href="\/dashboard\/1"/);
   assert.match(dashboard, /4 modules actifs/);
@@ -408,6 +482,30 @@ test("les pages de securite se rendent sans erreur", async () => {
   }
   const backups = await ejs.renderFile(path.join(views, "guild", "backups.ejs"), { ...common, active: "backups", created: "ABC", backups: [{ code: "ABC", createdAt: 0, roles: 1, channels: 2, createdBy: "1" }] });
   assert.match(backups, /backups\/ABC\/delete/);
+  await ejs.renderFile(path.join(views, "guild", "backup-preview.ejs"), {
+    ...common,
+    active: "backups",
+    backup: { code: "ABC", guildName: "S", createdAt: 0 },
+    diff: { roles: { created: [], removed: [], changed: [] }, channels: { created: [], removed: [], changed: [] }, settingsChanged: [] },
+  });
+  await ejs.renderFile(path.join(views, "guild", "security-alerts.ejs"), { ...common, active: "securityalerts", settings: config.securityAlerts, error: "" });
+  await ejs.renderFile(path.join(views, "guild", "community-goals.ejs"), { ...common, active: "communitygoals", goals: [], error: "" });
+  await ejs.renderFile(path.join(views, "guild", "staff.ejs"), { ...common, active: "staff", rows: [], staffTotals: [], days: 30, truncated: false });
+  await ejs.renderFile(path.join(views, "guild", "seasons.ejs"), { ...common, active: "seasons", season: null, leaderboard: [], history: [], error: "" });
+  await ejs.renderFile(path.join(views, "guild", "templates.ejs"), { ...common, active: "templates", templates: [], rollback: "", created: "" });
+  await ejs.renderFile(path.join(views, "guild", "template-preview.ejs"), { ...common, active: "templates", template: { id: 1, name: "Test" }, changes: [] });
+  await ejs.renderFile(path.join(views, "guild", "refunds.ejs"), { ...common, active: "economy-refunds", purchases: [], error: "" });
+  await ejs.renderFile(path.join(views, "guild", "service-status.ejs"), {
+    ...common,
+    active: "service-status",
+    botOnline: true,
+    ping: 20,
+    tasks: { total: 0, due: 0, nextAt: null },
+    moduleStates: [],
+    configuredLogChannels: [],
+    databaseReachable: true,
+    sessionConfigured: true,
+  });
   const verify = await ejs.renderFile(path.join(views, "verify.ejs"), { ...common, token: "tok", siteKey: "site", done: null });
   assert.match(verify, /cf-turnstile/);
 });
@@ -469,8 +567,8 @@ test("statut du bot : page, formulaire, tirage et acces protege", async () => {
   assert.equal(res.status, 302, "connexion exigee");
 });
 
-test("Animateurs : un rôle choisi dans le panel ouvre la boutique sans permission Discord", async () => {
-  const { accessibleGuilds, shopManagerRoles } = await import("../src/web/server");
+test("Animateurs : les rôles configurés ouvrent uniquement les pages autorisées", async () => {
+  const { accessibleGuilds, animatorCanAccessPath, shopManagerRoles } = await import("../src/web/server");
   const { config } = await import("../src/config");
   const saved = [...config.ownerIds];
   config.ownerIds.splice(0, config.ownerIds.length);
@@ -478,6 +576,12 @@ test("Animateurs : un rôle choisi dans le panel ouvre la boutique sans permissi
   const session = [{ id: "anim", manageGuild: false, canManageShop: false }];
   assert.deepEqual(accessibleGuilds(fake, "u1", session), []);
   assert.deepEqual(accessibleGuilds(fake, "u1", session, new Set(["anim"])), [{ id: "anim", ownerAccess: false, shopOnly: true }]);
+  for (const route of ["/m/economy", "/m/games", "/analytics", "/m/scheduled", "/m/autoreact", "/m/customcommands", "/m/trivia", "/m/quests", "/m/polls", "/m/giveaways"]) {
+    assert.equal(animatorCanAccessPath(route), true, `${route} accessible aux animateurs`);
+  }
+  for (const route of ["/", "/m/moderation", "/m/logs", "/messages", "/economy/animators"]) {
+    assert.equal(animatorCanAccessPath(route), false, `${route} reste hors du périmètre animateur`);
+  }
   config.ownerIds.splice(0, config.ownerIds.length, ...saved);
   assert.deepEqual(shopManagerRoles("anim-sans-config"), []);
 });

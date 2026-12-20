@@ -6,6 +6,7 @@ import { sendLogCard } from "../logs/send";
 import { caseCard, UNBAN_TASK } from "./actions";
 import { moderationCommands } from "./commands";
 import { createCase } from "./service";
+import { setupChannelLocks } from "./channelLock";
 
 export const moderationModule: BotModule = {
   id: "moderation",
@@ -13,6 +14,7 @@ export const moderationModule: BotModule = {
   commands: moderationCommands,
   events: [],
   setup() {
+    setupChannelLocks();
     // Fin d'un tempban : persistant en base, donc execute meme apres un redemarrage du bot.
     registerTaskHandler(UNBAN_TASK, async (task) => {
       const client = getClient();

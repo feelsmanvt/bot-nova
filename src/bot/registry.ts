@@ -28,6 +28,8 @@ import { economyModule } from "../modules/economy";
 import { gamesModule } from "../modules/games";
 import { appealsModule } from "../modules/appeals";
 import { applicationsModule } from "../modules/applications";
+import { securityAlertsModule } from "../modules/securityAlerts";
+import { communityGoalsModule } from "../modules/communityGoals";
 
 export interface BotModule {
   id: string;
@@ -47,9 +49,9 @@ export interface BotModule {
 
 /** Groupes du menu du dashboard : ordre d'affichage. */
 export const MODULE_GROUPS: { title: string; ids: string[] }[] = [
-  { title: "Modération & sécurité", ids: ["moderation", "logs", "automod", "antiraid", "antinuke", "verification", "backups", "appeals"] },
+  { title: "Modération & sécurité", ids: ["moderation", "logs", "automod", "antiraid", "antinuke", "securityalerts", "verification", "backups", "appeals"] },
   { title: "Rôles & accueil", ids: ["roles", "ranks", "welcome", "invites", "suggestions", "tickets", "applications"] },
-  { title: "Communauté", ids: ["levels", "bump", "giveaways", "quests", "polls", "trivia", "customcommands", "autoreact", "scheduled", "analytics"] },
+  { title: "Communauté", ids: ["levels", "bump", "giveaways", "quests", "polls", "trivia", "communitygoals", "customcommands", "autoreact", "scheduled", "analytics"] },
   { title: "Économie & jeux", ids: ["economy", "games"] },
 ];
 
@@ -61,6 +63,7 @@ export const modules: BotModule[] = [
   automodModule,
   antiraidModule,
   antinukeModule,
+  securityAlertsModule,
   verificationModule,
   backupsModule,
   appealsModule,
@@ -83,6 +86,7 @@ export const modules: BotModule[] = [
   analyticsModule,
   economyModule,
   gamesModule,
+  communityGoalsModule,
 ];
 
 export const commands = new Map<string, Command>();

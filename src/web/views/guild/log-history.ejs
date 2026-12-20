@@ -3,6 +3,9 @@
 <%- include("../partials/moduleHeader", { headerId: "logs", headerTitle: "Historique des logs", headerDescription: "Consultation réservée aux modérateurs et administrateurs du serveur." }) %>
 <% const searchValue = typeof search === "string" ? search : ""; %>
 <% const canManageLogs = typeof canManageGuild !== "undefined" && canManageGuild; %>
+<% const currentFilters = typeof filters !== "undefined" ? filters : {}; %>
+<% const filterQuery = new URLSearchParams({ ...(category ? { category } : {}), ...(searchValue ? { search: searchValue } : {}), ...(currentFilters.from ? { from: currentFilters.from } : {}), ...(currentFilters.to ? { to: currentFilters.to } : {}), ...(currentFilters.member ? { member: currentFilters.member } : {}), ...(currentFilters.channel ? { channel: currentFilters.channel } : {}) }).toString(); %>
+<% const extraQuery = `${currentFilters.from ? `&from=${encodeURIComponent(currentFilters.from)}` : ''}${currentFilters.to ? `&to=${encodeURIComponent(currentFilters.to)}` : ''}${currentFilters.member ? `&member=${encodeURIComponent(currentFilters.member)}` : ''}${currentFilters.channel ? `&channel=${encodeURIComponent(currentFilters.channel)}` : ''}`; %>
 <% if (canManageLogs) { %>
   <p><a class="btn" href="/dashboard/<%= guild.id %>/logs">Configurer les salons de logs</a></p>
 <% } %>
@@ -17,11 +20,20 @@
   </select>
   <label for="search">Rechercher un événement, un membre ou un salon</label>
   <input id="search" name="search" type="search" maxlength="100" value="<%= searchValue %>" placeholder="Ex. ban, #général, identifiant du membre" />
+  <div class="row">
+    <div><label for="from">Du</label><input id="from" name="from" type="date" value="<%= currentFilters.from || '' %>" /></div>
+    <div><label for="to">Au</label><input id="to" name="to" type="date" value="<%= currentFilters.to || '' %>" /></div>
+  </div>
+  <div class="row">
+    <div><label for="member">Identifiant du membre</label><input id="member" name="member" type="text" inputmode="numeric" pattern="[0-9]{17,20}" value="<%= currentFilters.member || '' %>" /></div>
+    <div><label for="channel">Identifiant du salon</label><input id="channel" name="channel" type="text" inputmode="numeric" pattern="[0-9]{17,20}" value="<%= currentFilters.channel || '' %>" /></div>
+  </div>
   <div class="form-actions"><button class="btn" type="submit">Filtrer</button></div>
 </form>
 
 <div class="card">
   <p class="hint"><%= total %> entrée(s) · page <%= page %> / <%= pages %></p>
+  <p><a class="btn" href="/dashboard/<%= guild.id %>/logs/history.csv<%= filterQuery ? `?${filterQuery}` : '' %>">Exporter le résultat en CSV (10 000 lignes max.)</a></p>
   <% if (!entries.length) { %>
     <p>Aucun log enregistré pour ce filtre.</p>
   <% } %>
@@ -33,10 +45,10 @@
   <% }) %>
   <div class="form-actions">
     <% if (page > 1) { %>
-      <a class="btn" href="/dashboard/<%= guild.id %>/logs/history?<%= category ? `category=${encodeURIComponent(category)}&` : "" %><%= searchValue ? `search=${encodeURIComponent(searchValue)}&` : "" %>page=<%= page - 1 %>">Précédent</a>
+      <a class="btn" href="/dashboard/<%= guild.id %>/logs/history?<%= category ? `category=${encodeURIComponent(category)}&` : '' %><%= searchValue ? `search=${encodeURIComponent(searchValue)}&` : '' %>page=<%= page - 1 %><%= extraQuery %>">Précédent</a>
     <% } %>
     <% if (page < pages) { %>
-      <a class="btn" href="/dashboard/<%= guild.id %>/logs/history?<%= category ? `category=${encodeURIComponent(category)}&` : "" %><%= searchValue ? `search=${encodeURIComponent(searchValue)}&` : "" %>page=<%= page + 1 %>">Suivant</a>
+      <a class="btn" href="/dashboard/<%= guild.id %>/logs/history?<%= category ? `category=${encodeURIComponent(category)}&` : '' %><%= searchValue ? `search=${encodeURIComponent(searchValue)}&` : '' %>page=<%= page + 1 %><%= extraQuery %>">Suivant</a>
     <% } %>
   </div>
 </div>

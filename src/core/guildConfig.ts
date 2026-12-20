@@ -100,6 +100,19 @@ export interface GuildConfig {
     ignoredChannels: string[];
     /** "exclude" : ces salons ne sont pas journalises ; "include" : seuls ces salons le sont. */
     ignoredChannelsMode: FilterMode;
+    announcementEvents: string[];
+    announcementLocale: "fr" | "en" | "es";
+    announcementTemplate: string;
+  };
+  securityAlerts: {
+    enabled: boolean;
+    channelId: string | null;
+    recentAccountDays: number;
+    recentAccountThreshold: number;
+    mentionsThreshold: number;
+    windowSeconds: number;
+    moderationThreshold: number;
+    trustedRoles: string[];
   };
   automod: {
     ignoredChannels: string[];
@@ -173,6 +186,19 @@ export const DEFAULT_GUILD_CONFIG: GuildConfig = {
     channels: { messages: null, members: null, voice: null, moderation: null, server: null },
     ignoredChannels: [],
     ignoredChannelsMode: "exclude",
+    announcementEvents: ["name", "description", "slowmode", "type", "category", "visibility", "permissions", "voiceLimit", "nsfw", "threadSettings"],
+    announcementLocale: "en",
+    announcementTemplate: "",
+  },
+  securityAlerts: {
+    enabled: false,
+    channelId: null,
+    recentAccountDays: 7,
+    recentAccountThreshold: 5,
+    mentionsThreshold: 6,
+    windowSeconds: 120,
+    moderationThreshold: 5,
+    trustedRoles: [],
   },
   automod: {
     ignoredChannels: [],
@@ -275,6 +301,16 @@ export function updateGuildConfig(guildId: string, patch: unknown): GuildConfig 
     .prepare(
       "INSERT INTO guild_config (guild_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(guild_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",
     )
+    .run(guildId, JSON.stringify(next), Date.now());
+  cache.set(guildId, next);
+  return next;
+}
+
+/** Remplace l'ensemble de la configuration, tout en complétant les nouveaux champs par leurs valeurs par défaut. */
+export function replaceGuildConfig(guildId: string, value: unknown): GuildConfig {
+  const next = deepMerge(defaultGuildConfig(), value);
+  db()
+    .prepare("INSERT INTO guild_config (guild_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(guild_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at")
     .run(guildId, JSON.stringify(next), Date.now());
   cache.set(guildId, next);
   return next;

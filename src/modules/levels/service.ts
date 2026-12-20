@@ -1,4 +1,5 @@
 import { db } from "../../db";
+import { recordSeasonScore } from "../economy/seasons";
 import { getWallet } from "../economy/service";
 import { activeBuff, applyBuff } from "../economy/catalog";
 
@@ -72,6 +73,7 @@ export function addXp(guildId: string, userId: string, amount: number, f: LevelF
          messages = levels.messages + ?, voice_minutes = levels.voice_minutes + ?, last_xp_at = CASE WHEN ? > 0 THEN ? ELSE levels.last_xp_at END`,
     )
     .run(guildId, userId, xp, level, extra.messages ?? 0, extra.voiceMinutes ?? 0, extra.at ?? 0, extra.messages ?? 0, extra.voiceMinutes ?? 0, extra.at ?? 0, extra.at ?? 0);
+  if (xp > before.xp) recordSeasonScore(guildId, userId, { xp: xp - before.xp }, extra.at ?? Date.now());
   return { before: before.level, after: level, xp };
 }
 

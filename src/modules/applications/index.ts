@@ -212,7 +212,7 @@ const component: ComponentHandler = {
       if (!isReviewer(interaction.member, form)) return interaction.reply({ embeds: [errorEmbed(ctx.t("apps.error.reviewer"))], ...ephemeral });
       if (!app || app.status !== "pending") return interaction.reply({ embeds: [errorEmbed(ctx.t("apps.error.handled"))], ...ephemeral });
       const accept = action === "accept";
-      db().prepare("UPDATE applications SET status = ?, handled_by = ? WHERE id = ?").run(accept ? "accepted" : "refused", interaction.user.id, app.id);
+      db().prepare("UPDATE applications SET status = ?, handled_by = ?, handled_at = ? WHERE id = ?").run(accept ? "accepted" : "refused", interaction.user.id, Date.now(), app.id);
       const member = await interaction.guild.members.fetch(app.user_id).catch(() => null);
       if (accept && form?.acceptRoleId && member && interaction.guild.roles.cache.get(form.acceptRoleId)?.editable) await member.roles.add(form.acceptRoleId, `Candidature #${app.id} acceptée`).catch(() => null);
       await member?.send(ctx.t(accept ? "apps.dm.accepted" : "apps.dm.refused", { form: form?.name ?? app.form_id, server: interaction.guild.name })).catch(() => null);

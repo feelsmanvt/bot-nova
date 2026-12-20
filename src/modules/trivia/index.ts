@@ -8,6 +8,7 @@ import type { BotModule } from "../../bot/registry";
 import type { Command, ComponentHandler } from "../../bot/types";
 import { rewardBalance } from "../economy/service";
 import bank from "./questions.json";
+import { recordCommunityGoalActivity } from "../communityGoals";
 
 export interface TriviaConfig {
   seconds: number;
@@ -189,7 +190,10 @@ const command: Command = {
       session.over = true;
       sessions.delete(id);
       const winners = [...session.responses].filter(([, choice]) => choice === session.correct).map(([user]) => user);
-      for (const w of winners) if (cfg.reward > 0) rewardBalance(interaction.guildId, w, cfg.reward);
+      for (const w of winners) {
+        if (cfg.reward > 0) rewardBalance(interaction.guildId, w, cfg.reward);
+        if (interaction.guild) await recordCommunityGoalActivity(interaction.guild, w, "quiz", null);
+      }
       const disabled = new ActionRowBuilder<ButtonBuilder>().addComponents(
         answers.map((a, i) =>
           new ButtonBuilder()

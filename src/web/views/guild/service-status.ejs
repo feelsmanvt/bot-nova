@@ -1,0 +1,29 @@
+<%- include("../partials/head") %>
+<%- include("../partials/sidebar") %>
+<%- include("../partials/moduleHeader", { headerId: "service-status", headerTitle: "État des services", headerDescription: "Informations opérationnelles limitées à ce serveur. Aucun jeton ni donnée privée n’est affiché." }) %>
+<div class="card">
+  <h2>Connexions</h2>
+  <p><span class="badge <%= botOnline ? 'on' : 'off' %>"><%= botOnline ? "Discord connecté" : "Bot hors ligne" %></span>
+    <% if (ping !== null) { %> · latence websocket : <%= ping %> ms<% } %></p>
+  <p>Base de données : <span class="badge <%= databaseReachable ? 'on' : 'off' %>"><%= databaseReachable ? "accessible" : "indisponible" %></span></p>
+  <p>Session du panel : <span class="badge <%= sessionConfigured ? 'on' : 'off' %>"><%= sessionConfigured ? "configurée" : "configuration requise" %></span></p>
+</div>
+<div class="card">
+  <h2>Tâches planifiées</h2>
+  <p><%= tasks.total %> tâche(s) · <%= tasks.due %> en retard</p>
+  <% if (tasks.nextAt) { %><p>Prochaine échéance : <%= new Date(tasks.nextAt).toLocaleString("fr-FR") %></p><% } else { %><p class="muted">Aucune tâche planifiée.</p><% } %>
+</div>
+<div class="card">
+  <h2>Salons de logs configurés</h2>
+  <% if (!configuredLogChannels.length) { %><p class="muted">Aucun salon configuré.</p><% } %>
+  <% configuredLogChannels.forEach((channel) => { %>
+    <p><%= channel.category %> · <%= channel.channelName %> · <span class="badge <%= channel.available ? 'on' : 'off' %>"><%= channel.available ? "disponible" : "indisponible" %></span></p>
+  <% }) %>
+</div>
+<div class="card">
+  <h2>Modules</h2>
+  <% moduleStates.forEach((module) => { %>
+    <p><span class="badge <%= module.enabled ? 'on' : 'off' %>"><%= module.enabled ? "actif" : "inactif" %></span> <strong><%= module.name %></strong> · <%= module.reason %></p>
+  <% }) %>
+</div>
+<%- include("../partials/sidebar-end") %>

@@ -163,7 +163,7 @@ export async function decideAppeal(guild: Guild, id: number, accept: boolean, st
   const appeal = getAppeal(id);
   if (!appeal || appeal.guild_id !== guild.id || appeal.status !== "pending") return false;
   const { t } = contextFor(guild.id);
-  db().prepare("UPDATE appeals SET status = ?, handled_by = ?, response = ? WHERE id = ?").run(accept ? "accepted" : "refused", staffId, note, id);
+  db().prepare("UPDATE appeals SET status = ?, handled_by = ?, response = ?, handled_at = ? WHERE id = ?").run(accept ? "accepted" : "refused", staffId, note, Date.now(), id);
   if (accept) {
     if (appeal.sanction === "ban") await guild.members.unban(appeal.user_id, t("appeal.reason", { id })).catch(() => null);
     else {

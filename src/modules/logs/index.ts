@@ -1,8 +1,9 @@
-import { AuditLogEvent, type Guild, type GuildMember, type PartialGuildMember } from "discord.js";
+import { AuditLogEvent, ChannelType, PermissionsBitField, type Guild, type GuildMember, type PartialGuildMember } from "discord.js";
 import { formatDuration } from "../../core/duration";
-import { getGuildConfig, type LogCategory } from "../../core/guildConfig";
+import { getGuildConfig, isModuleEnabled, type LogCategory } from "../../core/guildConfig";
 import { passesFilter, type FilterMode } from "../../core/filters";
 import { COLORS } from "../../bot/embeds";
+import { logger } from "../../core/logger";
 import { contextFor } from "../../bot/context";
 import type { BotModule } from "../../bot/registry";
 import { defineEvent } from "../../bot/types";
@@ -30,6 +31,127 @@ const serverHeader = (guild: Guild) => ({ title: guild.name, thumbnailUrl: guild
 async function executorHeader(guild: Guild, executorId: string | null) {
   const user = executorId ? await guild.client.users.fetch(executorId).catch(() => null) : null;
   return user ? { target: targetOf(user) } : serverHeader(guild);
+}
+
+function quoted(value: string | null | undefined): string {
+  const text = value?.trim() || "nothing";
+  return `"${text.replace(/(["\\])/g, "\\$1").slice(0, 900)}"`;
+}
+
+function channelTypeName(type: ChannelType): string {
+  switch (type) {
+    case ChannelType.GuildText: return "Text channel";
+    case ChannelType.GuildAnnouncement: return "Announcement channel";
+    case ChannelType.GuildVoice: return "Voice channel";
+    case ChannelType.GuildStageVoice: return "Stage channel";
+    case ChannelType.GuildForum: return "Forum channel";
+    case ChannelType.GuildMedia: return "Media channel";
+    case ChannelType.GuildCategory: return "Category";
+    default: return `Channel type ${type}`;
+  }
+}
+
+export function channelUpdateMessages(
+  before: ChannelAuditView,
+  after: ChannelAuditView,
+  executorId: string | null,
+  settings: { events?: string[]; locale?: string; template?: string } = {},
+): string[] {
+  const by = executorId ? `<@${executorId}>` : "an unknown user";
+  const locale = settings.locale === "fr" || settings.locale === "es" ? settings.locale : "en";
+  const defaults = {
+    fr: "Le changement « {change} » est passé de {before} à {after} dans {channel} par {by}",
+    en: "The {change} has changed from {before} to {after} in {channel} by {by}",
+    es: "El cambio « {change} » pasó de {before} a {after} en {channel} por {by}",
+  };
+  const template = settings.template?.trim() || defaults[locale];
+  const enabled = new Set(settings.events ?? ["name", "description", "slowmode", "type"]);
+  return channelUpdateBlocks(before, after)
+    .filter((change) => enabled.has(change.key))
+    .map((change) =>
+      template
+        .replaceAll("{change}", change.label)
+        .replaceAll("{before}", quoted(change.before))
+        .replaceAll("{after}", quoted(change.after))
+        .replaceAll("{channel}", `<#${after.id}>`)
+        .replaceAll("{by}", by)
+        .slice(0, 1900),
+    );
+}
+
+interface ChannelAuditView {
+  id: string;
+  guild?: { id: string };
+  name: string;
+  topic?: string | null;
+  rateLimitPerUser?: number | null;
+  type: ChannelType;
+  parentId?: string | null;
+  nsfw?: boolean;
+  bitrate?: number;
+  userLimit?: number;
+  defaultAutoArchiveDuration?: number | null;
+  defaultThreadRateLimitPerUser?: number | null;
+  permissionOverwrites?: { cache: { values: () => Iterable<{ id: string; allow: PermissionsBitField; deny: PermissionsBitField }> } };
+}
+
+interface ChannelChange {
+  key: string;
+  label: string;
+  before: string;
+  after: string;
+}
+
+function channelUpdateBlocks(before: ChannelAuditView, after: ChannelAuditView): ChannelChange[] {
+  const changes: ChannelChange[] = [];
+  const add = (key: string, label: string, oldValue: unknown, newValue: unknown) => {
+    if (oldValue !== newValue) changes.push({ key, label, before: String(oldValue ?? "nothing"), after: String(newValue ?? "nothing") });
+  };
+  add("name", "channel name", before.name, after.name);
+  add("description", "channel description", before.topic?.trim() || null, after.topic?.trim() || null);
+  const beforeSlowmode = before.rateLimitPerUser ?? 0;
+  const afterSlowmode = after.rateLimitPerUser ?? 0;
+  add("slowmode", "slowmode", beforeSlowmode ? `${beforeSlowmode} seconds` : "off", afterSlowmode ? `${afterSlowmode} seconds` : "off");
+  add("type", "channel type", channelTypeName(before.type), channelTypeName(after.type));
+  add("category", "Category", before.parentId ? `<#${before.parentId}>` : null, after.parentId ? `<#${after.parentId}>` : null);
+  add("nsfw", "Age restriction", before.nsfw ? "enabled" : "disabled", after.nsfw ? "enabled" : "disabled");
+  add("voiceLimit", "Voice user limit", before.userLimit ?? 0, after.userLimit ?? 0);
+  add("threadSettings", "Default thread archive duration", before.defaultAutoArchiveDuration ?? null, after.defaultAutoArchiveDuration ?? null);
+  add("threadSettings", "Default thread slowmode", before.defaultThreadRateLimitPerUser ?? null, after.defaultThreadRateLimitPerUser ?? null);
+  add("threadSettings", "Voice bitrate", before.bitrate ?? null, after.bitrate ?? null);
+
+  const beforeOverwrites = new Map([...(before.permissionOverwrites?.cache.values() ?? [])].map((overwrite) => [overwrite.id, overwrite]));
+  const afterOverwrites = new Map([...(after.permissionOverwrites?.cache.values() ?? [])].map((overwrite) => [overwrite.id, overwrite]));
+  const overwriteText = (overwrite: (typeof beforeOverwrites extends Map<string, infer T> ? T : never) | undefined) => {
+    if (!overwrite) return "no overwrite";
+    const allow = overwrite.allow.toArray().join(", ") || "none";
+    const deny = overwrite.deny.toArray().join(", ") || "none";
+    return `allow: ${allow}; deny: ${deny}`;
+  };
+  const overwriteIds = new Set([...beforeOverwrites.keys(), ...afterOverwrites.keys()]);
+  const changedOverwrites: { target: string; before: string; after: string }[] = [];
+  for (const id of overwriteIds) {
+    const oldOverwrite = beforeOverwrites.get(id);
+    const newOverwrite = afterOverwrites.get(id);
+    const oldText = overwriteText(oldOverwrite);
+    const newText = overwriteText(newOverwrite);
+    if (oldText !== newText) changedOverwrites.push({ target: id === (after.guild?.id ?? after.id) ? "@everyone" : `<@&${id}>`, before: oldText, after: newText });
+  }
+  if (changedOverwrites.length) {
+    changes.push({
+      key: "permissions",
+      label: "Permission overwrites",
+      before: changedOverwrites.map((change) => `${change.target}: ${change.before}`).join("\n"),
+      after: changedOverwrites.map((change) => `${change.target}: ${change.after}`).join("\n"),
+    });
+    const everyoneId = after.guild?.id ?? after.id;
+    const everyoneBefore = beforeOverwrites.get(everyoneId);
+    const everyoneAfter = afterOverwrites.get(everyoneId);
+    const visibleBefore = everyoneBefore?.allow.has("ViewChannel") ? "visible" : everyoneBefore?.deny.has("ViewChannel") ? "hidden" : "inherited";
+    const visibleAfter = everyoneAfter?.allow.has("ViewChannel") ? "visible" : everyoneAfter?.deny.has("ViewChannel") ? "hidden" : "inherited";
+    add("visibility", "Channel visibility", visibleBefore, visibleAfter);
+  }
+  return changes;
 }
 
 export const logsModule: BotModule = {
@@ -214,6 +336,70 @@ export const logsModule: BotModule = {
           color: COLORS.danger,
           headline: `🗑️ ${t("logs.server.channelDeleted", { channel: channel.name, by: executor ? `<@${executor}>` : "?" })}`,
           footer: [`🆔 \`${channel.id}\``],
+        });
+      },
+    }),
+    defineEvent({
+      event: "channelUpdate",
+      async run(_c, before, after) {
+        if (before.isDMBased() || after.isDMBased()) return;
+        if (!isModuleEnabled(after.guild.id, "logs") || ignored(after.guild, after.id)) return;
+        const changes = channelUpdateBlocks(before, after);
+        if (!changes.length) return;
+        const executor = await auditExecutor(after.guild, AuditLogEvent.ChannelUpdate, after.id);
+        const actor = executor ? `<@${executor}>` : "an unknown user";
+        const by = executor ? [executor] : [];
+        const announcementSettings = getGuildConfig(after.guild.id).logs;
+        if (after.isTextBased()) {
+          for (const content of channelUpdateMessages(before, after, executor, {
+            events: announcementSettings.announcementEvents,
+            locale: announcementSettings.announcementLocale,
+            template: announcementSettings.announcementTemplate,
+          })) {
+            try {
+              await after.send({ content, allowedMentions: { users: by } });
+            } catch (err) {
+              logger.warn(`Annonce de changement de salon impossible sur ${after.guild.id}/${after.id} :`, (err as Error).message);
+              break;
+            }
+          }
+        }
+        await send(after.guild, "server", {
+          ...serverHeader(after.guild),
+          color: COLORS.info,
+          headline: `⚙️ Channel settings changed in <#${after.id}> by ${actor}`,
+          blocks: changes.map(({ label, before: oldValue, after: newValue }) => ({
+            label,
+            text: `Before: ${oldValue}\nAfter: ${newValue}`,
+            max: 2200,
+          })),
+          footer: [`🆔 \`${after.id}\``],
+        });
+      },
+    }),
+    defineEvent({
+      event: "roleUpdate",
+      async run(_c, before, after) {
+        const executor = await auditExecutor(after.guild, AuditLogEvent.RoleUpdate, after.id);
+        const changes: { label: string; before: string; after: string }[] = [];
+        const add = (label: string, oldValue: unknown, newValue: unknown) => {
+          if (oldValue !== newValue) changes.push({ label, before: String(oldValue ?? "nothing"), after: String(newValue ?? "nothing") });
+        };
+        add("Role name", before.name, after.name);
+        add("Color", before.hexColor, after.hexColor);
+        add("Hoisted", before.hoist, after.hoist);
+        add("Mentionable", before.mentionable, after.mentionable);
+        add("Position", before.position, after.position);
+        const beforePermissions = new PermissionsBitField(before.permissions.bitfield).toArray().sort().join(", ") || "none";
+        const afterPermissions = new PermissionsBitField(after.permissions.bitfield).toArray().sort().join(", ") || "none";
+        add("Permissions", beforePermissions, afterPermissions);
+        if (!changes.length) return;
+        await send(after.guild, "server", {
+          ...(await executorHeader(after.guild, executor)),
+          color: COLORS.info,
+          headline: `⚙️ Role settings changed for <@&${after.id}> by ${executor ? `<@${executor}>` : "an unknown user"}`,
+          blocks: changes.map(({ label, before: oldValue, after: newValue }) => ({ label, text: `Before: ${oldValue}\nAfter: ${newValue}`, max: 2200 })),
+          footer: [`🆔 \`${after.id}\``],
         });
       },
     }),

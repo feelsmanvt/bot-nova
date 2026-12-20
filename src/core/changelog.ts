@@ -12,6 +12,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-19",
+    title: "Verrouillage temporaire des salons",
+    items: [
+      "**Verrouiller** : `+lock` empêche les membres d’écrire dans le salon courant ; ajoute une durée facultative, par exemple `+lock 1d`, pour le verrouiller pendant un jour.",
+      "**Déverrouiller** : `+unlock` rétablit les permissions d’écriture précédentes. Un verrouillage temporaire se déverrouille automatiquement à la fin de sa durée.",
+      "**Permissions** : les commandes demandent la permission « Gérer les salons ».",
+    ],
+    commands: ["lock", "unlock"],
+  },
+  {
     date: "2026-12-16",
     title: "Économie & RPG : métiers, animaux, entreprises",
     items: [
@@ -23,7 +33,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "**Inventaire** : `+inv` montre tes nourritures et tes objets achetés.",
       "**Classements** : `+argent-top`, `+work-top`, `+xp-top`.",
       "**Admins** : `+addmoney`, `+removemoney`, et `+eco-reset` avec un bouton de confirmation.",
-      "**Animateurs** : dans le panel (module Économie), choisis les rôles qui gèrent la boutique ; ils ne voient que la page Boutique.",
+      "**Animateurs** : choisis les rôles dans « Rôle Animateur », sous « Économie & jeux » dans le panel. Ils peuvent gérer l’économie, les mini-jeux, la boutique, les statistiques, les messages programmés, les auto-réactions, les commandes personnalisées, les quiz, les quêtes, les sondages et les giveaways.",
       "**Aide** : `+aide` t'envoie un seul message privé avec un menu pour choisir une ou plusieurs catégories (économie, XP, animaux, modération…) et des boutons ◀ ▶ pour tourner les pages. `+tuto` envoie le tutoriel en MP.",
       "**Mentions** : `+last ping` liste tes 5 dernières mentions avec un bouton pour aller y répondre.",
       "**Snipe** : `+snipe` montre le dernier message supprimé du salon.",

@@ -13,6 +13,22 @@
     <p><%= current || settings.statuses[0] %></p>
   </div>
 
+  <% if (typeof canConfigureBackupTotp !== "undefined" && canConfigureBackupTotp) { %>
+    <div class="card" style="margin-top:22px">
+      <h2>Validation des suppressions de sauvegarde</h2>
+      <p class="hint">La suppression exige un code TOTP à usage unique et un compte propriétaire du bot ou portant le rôle Co-Owner du serveur. Le secret est chiffré avec SESSION_SECRET.</p>
+      <% if (backupTotp) { %>
+        <p>Ajoute cette clé à ton application d’authentification :</p>
+        <p><code><%= backupTotp %></code></p>
+      <% } else { %>
+        <form method="post" action="/statut/backup-totp">
+          <input type="hidden" name="_csrf" value="<%= csrf %>" />
+          <button class="btn" type="submit">Initialiser la clé TOTP</button>
+        </form>
+      <% } %>
+    </div>
+  <% } %>
+
   <form method="post" action="/statut" style="margin-top: 22px;">
     <input type="hidden" name="_csrf" value="<%= csrf %>" />
     <div class="card">

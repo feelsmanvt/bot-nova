@@ -6,22 +6,7 @@
 <% const KINDS = [["item", "🎁 Objet", "Va dans l’inventaire (+inv), ou donne un rôle pour toujours."], ["shield", "🛡️ Bouclier", "Protège contre +rob et +kill pendant la durée choisie (24 h par défaut)."], ["role", "🎭 Rôle temporaire", "Donne le rôle choisi, retiré à la fin de la durée (7 jours par défaut)."], ["vip", "⭐ Grade VIP", "Donne le rôle VIP choisi, retiré à la fin de la durée (7 jours par défaut)."]]; %>
 <% const kindLabel = (k) => (KINDS.find((x) => x[0] === (k || "item")) || KINDS[0])[1]; %>
 <% const editableRoles = roles.filter((r) => r.editable); %>
-
-<% if (canManageGuild) { %>
-<div class="card">
-  <h2>Animateurs</h2>
-  <p class="muted shop-intro">Les membres qui ont un de ces rôles peuvent gérer cette boutique dans le panel, et seulement elle. Les modérateurs y ont déjà accès.</p>
-  <form method="post" action="/dashboard/<%= guild.id %>/economy/shop">
-    <input type="hidden" name="_csrf" value="<%= csrf %>" />
-    <input type="hidden" name="action" value="managers" />
-    <label for="shop-managers">Rôles qui gèrent la boutique</label>
-    <select id="shop-managers" name="managers" multiple>
-      <% roles.forEach((role) => { %><option value="<%= role.id %>" <%= managerRoleIds.includes(role.id) ? "selected" : "" %>>@<%= role.name %></option><% }) %>
-    </select>
-    <div class="form-actions"><button class="btn" type="submit">Enregistrer les animateurs</button></div>
-  </form>
-</div>
-<% } %>
+<% const dateTimeValue = typeof formatDateTime === "function" ? formatDateTime : (value) => value === undefined ? "" : new Date(value).toISOString().slice(0, 16); %>
 
 <% const fieldsFor = (prefix, item, key) => { %>
   <div class="shop-fields">
@@ -45,6 +30,8 @@
       <label for="<%= key %>-duration">Durée</label>
       <input type="text" id="<%= key %>-duration" name="<%= prefix %>[duration]" value="<%= item.durationMs === undefined ? "" : item.durationMs === 0 ? "0" : formatDuration(item.durationMs) %>" placeholder="7j, 24h, 2h30m…" />
     </div>
+    <div><label for="<%= key %>-availableFrom">Disponible à partir du</label><input type="datetime-local" id="<%= key %>-availableFrom" name="<%= prefix %>[availableFrom]" value="<%= dateTimeValue(item.availableFrom) %>" /></div>
+    <div><label for="<%= key %>-availableUntil">Disponible jusqu’au</label><input type="datetime-local" id="<%= key %>-availableUntil" name="<%= prefix %>[availableUntil]" value="<%= dateTimeValue(item.availableUntil) %>" /></div>
     <div class="sf-desc"><label for="<%= key %>-description">Description</label><textarea id="<%= key %>-description" name="<%= prefix %>[description]" maxlength="500" rows="2" placeholder="Ce que l’article apporte"><%= item.description || "" %></textarea></div>
   </div>
   <p class="hint" data-kind-hint></p>
@@ -52,7 +39,7 @@
 
 <div class="card">
   <h2>Articles <span class="muted shop-count"><%= shopItems.length %>/50</span></h2>
-  <p class="muted shop-intro">Stock : <strong>0</strong> = illimité, <strong>-1</strong> = épuisé. Les nourritures des animaux sont déjà en vente : pas besoin de les ajouter.</p>
+  <p class="muted shop-intro">Stock : <strong>0</strong> = illimité, <strong>-1</strong> = épuisé. Les dates de disponibilité sont optionnelles. Les nourritures des animaux sont déjà en vente : pas besoin de les ajouter.</p>
   <% if (shopItems.length) { %>
   <form method="post" action="/dashboard/<%= guild.id %>/economy/shop">
     <input type="hidden" name="_csrf" value="<%= csrf %>" />

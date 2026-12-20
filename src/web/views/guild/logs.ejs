@@ -8,8 +8,17 @@
     moderation: ["Modération", "Toutes les sanctions avec leur numéro de dossier."],
     server: ["Serveur", "Création et suppression de salons et de rôles."],
   };
+  const ANNOUNCEMENTS = {
+    name: "Nom du salon", description: "Description", slowmode: "Mode lent", type: "Type de salon",
+    category: "Catégorie", visibility: "Visibilité", permissions: "Permissions", voiceLimit: "Limite vocale",
+    nsfw: "Restriction d’âge", threadSettings: "Paramètres des fils",
+  };
+  const selectedAnnouncements = config.logs.announcementEvents || [];
 %>
 <%- include("../partials/moduleHeader", { headerId: "logs", headerTitle: "Logs", headerDescription: "Choisis un salon par catégorie. Une catégorie sans salon n'est pas journalisée." }) %>
+<% if (typeof preview !== "undefined" && preview.length) { %>
+  <div class="card"><h2>Aperçu du message brut</h2><pre style="white-space:pre-wrap"><%= preview.join("\n") %></pre></div>
+<% } %>
 <p><a class="btn" href="/dashboard/<%= guild.id %>/logs/history">Consulter l’historique des logs</a></p>
 
 <form method="post" action="/dashboard/<%= guild.id %>/logs">
@@ -38,6 +47,28 @@
     </select>
     <p class="hint">⇄ sans : ces salons ne sont pas journalisés · avec : seuls ces salons le sont. Liste vide = tous les salons.</p>
   </div>
-  <div class="form-actions"><button class="btn" type="submit">Enregistrer</button></div>
+  <div class="card">
+    <h2>Annonces de changements de salons</h2>
+    <p class="hint">Les événements cochés sont annoncés en texte brut dans le salon concerné. Les détails complets restent dans les cartes des logs. Variables de modèle : <code>{change}</code>, <code>{before}</code>, <code>{after}</code>, <code>{channel}</code>, <code>{by}</code>.</p>
+    <div class="row">
+      <div>
+        <label for="announcementLocale">Langue du modèle par défaut</label>
+        <select id="announcementLocale" name="announcementLocale">
+          <option value="fr" <%= config.logs.announcementLocale === "fr" ? "selected" : "" %>>Français</option>
+          <option value="en" <%= config.logs.announcementLocale === "en" ? "selected" : "" %>>English</option>
+          <option value="es" <%= config.logs.announcementLocale === "es" ? "selected" : "" %>>Español</option>
+        </select>
+      </div>
+    </div>
+    <% Object.entries(ANNOUNCEMENTS).forEach(([key, label]) => { %>
+      <label class="check"><input type="checkbox" name="announcementEvents" value="<%= key %>" <%= selectedAnnouncements.includes(key) ? "checked" : "" %> /> <%= label %></label>
+    <% }) %>
+    <label for="announcementTemplate">Modèle personnalisé (laisser vide pour le modèle de la langue choisie)</label>
+    <textarea id="announcementTemplate" name="announcementTemplate" maxlength="500"><%= config.logs.announcementTemplate || "" %></textarea>
+  </div>
+  <div class="form-actions">
+    <button class="btn secondary" type="submit" formaction="/dashboard/<%= guild.id %>/logs/preview">Prévisualiser</button>
+    <button class="btn" type="submit">Enregistrer</button>
+  </div>
 </form>
 <%- include("../partials/sidebar-end") %>
