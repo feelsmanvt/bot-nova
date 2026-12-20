@@ -25,8 +25,8 @@
     <div><label for="to">Au</label><input id="to" name="to" type="date" value="<%= currentFilters.to || '' %>" /></div>
   </div>
   <div class="row">
-    <div><label for="member">Identifiant du membre</label><input id="member" name="member" inputmode="numeric" pattern="[0-9]{17,20}" value="<%= currentFilters.member || '' %>" /></div>
-    <div><label for="channel">Identifiant du salon</label><input id="channel" name="channel" inputmode="numeric" pattern="[0-9]{17,20}" value="<%= currentFilters.channel || '' %>" /></div>
+    <div><label for="member">Identifiant du membre</label><input id="member" name="member" type="text" inputmode="numeric" pattern="[0-9]{17,20}" value="<%= currentFilters.member || '' %>" /></div>
+    <div><label for="channel">Identifiant du salon</label><input id="channel" name="channel" type="text" inputmode="numeric" pattern="[0-9]{17,20}" value="<%= currentFilters.channel || '' %>" /></div>
   </div>
   <div class="form-actions"><button class="btn" type="submit">Filtrer</button></div>
 </form>
